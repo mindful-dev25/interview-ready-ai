@@ -42,8 +42,8 @@ def reviser(tmp_path) -> ReviserThatApprovesAnotherAnswerMeanwhile:
 
 @pytest.fixture
 def client(tmp_path, monkeypatch, scraper, reviser) -> TestClient:
-    # The API tests run signed out, even when backend/.env turns on Google sign-in.
-    monkeypatch.setattr(settings, "google_client_id", "")
+    # The API tests run signed out, even when backend/.env sets an app password.
+    monkeypatch.setattr(settings, "app_password", "")
     rag = RAGService(VectorStore(persist_dir=str(tmp_path / "index")))
     llm = FakeLLM(DRAFT_REPLY)
     pipeline = AnalysisPipeline(

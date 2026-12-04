@@ -30,7 +30,7 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
   return response;
 }
 
-/** Whether the backend needs a Google sign-in, the client ID for Google's button, and who is signed in. */
+/** Whether the backend needs the app password, and whether this browser has signed in with it. */
 export async function authStatus(): Promise<AuthStatus> {
   forgetOldPassword();
   const response = await fetch(`${API_BASE_URL}/auth`, { credentials: "include" });
@@ -38,15 +38,15 @@ export async function authStatus(): Promise<AuthStatus> {
   return response.json();
 }
 
-/** Hand the ID token from Google's button to the backend, which checks it and sets the session cookie. */
-export async function signInWithGoogle(credential: string): Promise<AuthStatus> {
-  const response = await fetch(`${API_BASE_URL}/auth/google`, {
+/** Send the app password to the backend, which checks it and sets the session cookie. */
+export async function signIn(password: string): Promise<AuthStatus> {
+  const response = await fetch(`${API_BASE_URL}/auth/sign-in`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ credential }),
+    body: JSON.stringify({ password }),
   });
-  if (!response.ok) throw await errorFrom(response, "Could not sign in with Google.");
+  if (!response.ok) throw await errorFrom(response, "Could not sign in.");
   return response.json();
 }
 
@@ -55,7 +55,7 @@ export async function signOut(): Promise<void> {
   if (!response.ok) throw await errorFrom(response, "Could not sign out.");
 }
 
-/** Earlier versions kept a shared app password in this browser. It is no longer used, so remove it. */
+/** Earlier versions kept the app password in this browser's storage. The session cookie replaced it, so remove it. */
 function forgetOldPassword() {
   try {
     localStorage.removeItem("interview-ready-ai.password");

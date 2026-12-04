@@ -9,7 +9,7 @@ router = APIRouter()
 router.include_router(health.router)
 router.include_router(auth.router)
 
-# Everything that reads or writes user data, or calls Claude, needs a Google sign-in when GOOGLE_CLIENT_ID is set.
+# Everything that reads or writes user data, or calls Claude, needs a sign-in when APP_PASSWORD is set.
 protected = APIRouter(dependencies=[Depends(require_sign_in)])
 protected.include_router(resume.router)
 protected.include_router(analysis.router)

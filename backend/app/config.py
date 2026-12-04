@@ -21,11 +21,11 @@ class Settings(BaseSettings):
     claude_drafting_model: str = "claude-sonnet-5-5"
     claude_extraction_model: str = "claude-haiku-5-5"
 
-    # Sign in with Google: the OAuth client ID from Google Cloud Console. When set, every API call
-    # except /health and /auth needs a signed-in Google account. Left empty, the app is open to everyone.
-    google_client_id: str = ""
-    # Signs the session cookie given out after a Google sign-in. Left empty, a random secret is made
-    # at startup, so everyone has to sign in again after each restart or deploy.
+    # A shared password for the whole app. When set, every API call except /health and /auth needs a
+    # browser that has signed in with it. Left empty, the app is open to everyone.
+    app_password: str = ""
+    # Signs the session cookie given out after signing in. Left empty, a random secret is made at
+    # startup, so everyone has to sign in again after each restart or deploy.
     session_secret: str = ""
 
     chroma_persist_dir: str = "./chroma_db"

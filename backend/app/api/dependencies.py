@@ -11,7 +11,6 @@ from app.services.analysis_pipeline import AnalysisPipeline
 from app.services.answer_drafter import AnswerDrafter
 from app.services.answer_reviser import AnswerReviser
 from app.services.company_research import CompanyResearchService
-from app.services.google_identity import GoogleTokenVerifier
 from app.services.guardrails import GuardrailService
 from app.services.job_scraper import JobScraper
 from app.services.question_generator import QuestionGenerator
@@ -43,12 +42,6 @@ def get_extraction_llm_client() -> LLMClient:
 
 def all_llm_clients() -> list[LLMClient]:
     return [get_llm_client(), get_drafting_llm_client(), get_extraction_llm_client()]
-
-
-@lru_cache
-def get_google_token_verifier() -> GoogleTokenVerifier:
-    """One verifier for the app, so Google's signing keys are fetched once and cached."""
-    return GoogleTokenVerifier()
 
 
 @lru_cache

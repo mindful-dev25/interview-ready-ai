@@ -43,17 +43,14 @@ class HealthResponse(BaseModel):
 
 
 class AuthStatusResponse(BaseModel):
-    # True when GOOGLE_CLIENT_ID is set, so every API call except /health and /auth needs a sign-in.
+    # True when APP_PASSWORD is set, so every API call except /health and /auth needs a sign-in.
     sign_in_required: bool
-    # The OAuth client ID that Google's sign-in button in the browser needs.
-    google_client_id: str | None = None
-    # The signed-in Google account, when the request carries a valid session cookie.
-    email: str | None = None
+    # True when the request carries a valid session cookie.
+    signed_in: bool = False
 
 
-class GoogleSignInRequest(BaseModel):
-    # The ID token that Google's sign-in button gave the browser.
-    credential: str
+class PasswordSignInRequest(BaseModel):
+    password: str = Field(max_length=1000)
 
 
 class AnalyzeRequestMetadata(BaseModel):
