@@ -20,7 +20,7 @@ class FakeLLM:
     def ensure_configured(self) -> None:
         """The fake needs no API key."""
 
-    async def generate(self, prompt: str, system_prompt: str | None = None, effort: str | None = None) -> str:
+    async def generate(self, prompt: str, system_prompt: str | None = None) -> str:
         self.prompts.append(prompt)
         return self.reply
 

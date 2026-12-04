@@ -3,7 +3,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from app.core.llm import DRAFTING_EFFORT, LLMClient
+from app.core.llm import LLMClient
 from app.core.prompts import ANSWER_DRAFT_PROMPT
 from app.schemas import EvidenceItem, EvidenceSourceType, InterviewAnswer, InterviewQuestion
 from app.services.guardrails import GuardrailService
@@ -12,9 +12,8 @@ from app.services.rag import RAGService
 
 logger = logging.getLogger(__name__)
 
-# Drafts run concurrently. The cap covers a full set (7 generated + 3 standard questions), so all
-# answers are drafted in one round; the SDK retries if the API asks to slow down (HTTP 429).
-MAX_CONCURRENT_DRAFTS = 10
+# Drafts run concurrently, capped to stay under the LLM provider's rate limits.
+MAX_CONCURRENT_DRAFTS = 4
 EVIDENCE_PER_QUESTION = 5
 
 _SYSTEM_PROMPT = (
@@ -86,9 +85,7 @@ class AnswerDrafter:
             evidence=self.rag.format_evidence_for_prompt(evidence) or "No resume or job evidence available.",
         )
         try:
-            response = await self.llm.generate(
-                prompt=prompt, system_prompt=_SYSTEM_PROMPT, effort=DRAFTING_EFFORT
-            )
+            response = await self.llm.generate(prompt=prompt, system_prompt=_SYSTEM_PROMPT)
             parsed = self._parse_response(response)
         except Exception:
             logger.warning("Drafting failed for question %s.", question.id, exc_info=True)

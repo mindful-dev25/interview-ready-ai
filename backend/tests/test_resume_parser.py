@@ -5,7 +5,7 @@ from app.services.resume_parser import ResumeParser
 
 
 class DummyLLM:
-    async def generate(self, prompt: str, system_prompt: str | None = None, effort: str | None = None) -> str:
+    async def generate(self, prompt: str, system_prompt: str | None = None) -> str:
         return json.dumps(
             {
                 "candidate_summary": "Experienced software engineer with strong AI delivery experience.",

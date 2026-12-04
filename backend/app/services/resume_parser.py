@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-from app.core.llm import EXTRACTION_EFFORT, LLMClient
+from app.core.llm import LLMClient
 from app.core.llm_json import coerce_list, coerce_text, parse_json_response
 
 MIN_WORD_COUNT = 75
@@ -51,9 +51,7 @@ class ResumeParser:
             )
 
         response = await self.llm.generate(
-            prompt=self._build_prompt(cleaned_text),
-            system_prompt=_SYSTEM_PROMPT,
-            effort=EXTRACTION_EFFORT,
+            prompt=self._build_prompt(cleaned_text), system_prompt=_SYSTEM_PROMPT
         )
         parsed = parse_json_response(response, expect=dict, context="parsing resume text")
 

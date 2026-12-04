@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.dependencies import all_llm_clients
+from app.api.dependencies import get_llm_client
 from app.api.routes import router
 from app.config import settings
 
@@ -12,9 +12,8 @@ from app.config import settings
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
-    # Release the pooled LLM connections on shutdown.
-    for client in all_llm_clients():
-        await client.aclose()
+    # Release the pooled LLM connection on shutdown.
+    await get_llm_client().aclose()
 
 
 def create_app() -> FastAPI:

@@ -23,7 +23,7 @@ class SlowLLM:
         self.active = 0
         self.peak = 0
 
-    async def generate(self, prompt: str, system_prompt: str | None = None, effort: str | None = None) -> str:
+    async def generate(self, prompt: str, system_prompt: str | None = None) -> str:
         self.active += 1
         self.peak = max(self.peak, self.active)
         await asyncio.sleep(0.01)
@@ -74,7 +74,7 @@ def test_evidence_cited_inline_is_attached_and_guardrails_run(tmp_path):
 
 def test_failed_draft_yields_empty_answer_instead_of_raising(tmp_path):
     class BrokenLLM:
-        async def generate(self, prompt: str, system_prompt: str | None = None, effort: str | None = None) -> str:
+        async def generate(self, prompt: str, system_prompt: str | None = None) -> str:
             raise RuntimeError("LLM down")
 
     drafter = AnswerDrafter(rag_service=rag_for(tmp_path), llm_client=BrokenLLM())
