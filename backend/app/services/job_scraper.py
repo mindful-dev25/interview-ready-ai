@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup, Comment
 
-from app.core.llm import LLMClient, LLMGenerationError
+from app.core.llm import EXTRACTION_EFFORT, LLMClient, LLMGenerationError
 from app.core.llm_json import coerce_str_list, coerce_text, parse_json_response
 from app.core.prompts import truncate_for_prompt
 
@@ -77,7 +77,9 @@ class JobScraper:
 
         try:
             raw_json = await self.llm.generate(
-                prompt=self._build_prompt(text, job_url), system_prompt=_SYSTEM_PROMPT
+                prompt=self._build_prompt(text, job_url),
+                system_prompt=_SYSTEM_PROMPT,
+                effort=EXTRACTION_EFFORT,
             )
             parsed = parse_json_response(raw_json, expect=dict, context="structuring the job posting")
         except LLMGenerationError as exc:

@@ -11,19 +11,44 @@ from app.services.analysis_pipeline import AnalysisPipeline
 from app.services.answer_drafter import AnswerDrafter
 from app.services.answer_reviser import AnswerReviser
 from app.services.company_research import CompanyResearchService
+from app.services.google_identity import GoogleTokenVerifier
 from app.services.guardrails import GuardrailService
 from app.services.job_scraper import JobScraper
 from app.services.question_generator import QuestionGenerator
 from app.services.rag import RAGService
 from app.services.report_generator import ReportGenerator
+from app.config import settings
 from app.services.resume_parser import ResumeParser
 from app.storage.session_store import SessionStore
 
 
 @lru_cache
 def get_llm_client() -> LLMClient:
-    """One client for every service, so they all reuse the same pooled connection."""
+    """The main model, for the final report and answer revisions. One shared client per model,
+    so calls reuse its pooled connection."""
     return LLMClient()
+
+
+@lru_cache
+def get_drafting_llm_client() -> LLMClient:
+    """A faster model for writing interview questions and drafting answers."""
+    return LLMClient(model=settings.claude_drafting_model)
+
+
+@lru_cache
+def get_extraction_llm_client() -> LLMClient:
+    """The fastest model, for reading the job posting, resume and company details."""
+    return LLMClient(model=settings.claude_extraction_model)
+
+
+def all_llm_clients() -> list[LLMClient]:
+    return [get_llm_client(), get_drafting_llm_client(), get_extraction_llm_client()]
+
+
+@lru_cache
+def get_google_token_verifier() -> GoogleTokenVerifier:
+    """One verifier for the app, so Google's signing keys are fetched once and cached."""
+    return GoogleTokenVerifier()
 
 
 @lru_cache
@@ -48,17 +73,19 @@ def get_report_generator() -> ReportGenerator:
 
 @lru_cache
 def get_analysis_pipeline() -> AnalysisPipeline:
-    llm = get_llm_client()
+    extraction_llm = get_extraction_llm_client()
+    drafting_llm = get_drafting_llm_client()
     rag_service = get_rag_service()
     return AnalysisPipeline(
-        job_scraper=JobScraper(llm_client=llm),
-        resume_parser=ResumeParser(llm_client=llm),
-        company_research_service=CompanyResearchService(llm_client=llm),
+        job_scraper=JobScraper(llm_client=extraction_llm),
+        resume_parser=ResumeParser(llm_client=extraction_llm),
+        company_research_service=CompanyResearchService(llm_client=extraction_llm),
         rag_service=rag_service,
-        question_generator=QuestionGenerator(llm_client=llm),
+        question_generator=QuestionGenerator(llm_client=drafting_llm),
         answer_drafter=AnswerDrafter(
             rag_service=rag_service,
-            llm_client=llm,
-            guardrails=GuardrailService(llm_client=llm),
+            llm_client=drafting_llm,
+            # Its LLM is used only for rewrite suggestions, which the analysis skips.
+            guardrails=GuardrailService(llm_client=get_llm_client()),
         ),
     )

@@ -19,7 +19,7 @@ from app.services.answer_drafter import AnswerDrafter
 from app.services.company_research import CompanyResearchService
 from app.services.context_documents import build_context_documents
 from app.services.default_questions import fallback_questions, wrap_with_standard_questions
-from app.services.job_scraper import JobScraper
+from app.services.job_scraper import MIN_JOB_TEXT_WORDS, JobScraper
 from app.services.question_generator import QuestionGenerator
 from app.services.rag import RAGService
 from app.services.resume_parser import ResumeParser
@@ -67,21 +67,39 @@ class AnalysisPipeline:
         # Otherwise the page is read first, so an unreadable one raises here, before any LLM call.
         job_text = job_text or await self.job_scraper.fetch_text(job_url)
 
+        async def parse_job() -> dict[str, Any]:
+            job_data = await self.job_scraper.parse_text(job_text, job_url)
+            progress.finish("job")
+            return job_data
+
+        async def research_company() -> CompanyResearch | None:
+            research = await self._research_company(job_text)
+            progress.finish("research")
+            return research
+
         async def parse_resume() -> tuple[dict[str, Any], str | None]:
             parsed = await self._parse_resume(request.resume_text)
             progress.finish("resume")
             return parsed
 
-        # The resume and the job posting are independent, so they are processed concurrently.
-        (job_data, company_research), (resume_data, resume_warning) = await asyncio.gather(
-            self._load_job(job_url, job_text, progress), parse_resume()
+        # Parsing the job, researching the company and parsing the resume all read only the raw
+        # text, so the three LLM calls run at the same time instead of one after another.
+        job_data, research, (resume_data, resume_warning) = await asyncio.gather(
+            parse_job(), research_company(), parse_resume()
         )
+        company_research = self._merge_company(job_data, research)
         job_requirements = self._build_job_requirements(job_url, job_data)
 
-        await self._index_context(session_id, request.resume_text, job_data, job_requirements, company_research)
+        async def generate_questions() -> list[InterviewQuestion]:
+            questions = await self._generate_questions(resume_data, job_requirements, company_research)
+            progress.finish("questions")
+            return questions
 
-        questions = await self._generate_questions(resume_data, job_requirements, company_research)
-        progress.finish("questions")
+        # Question writing does not use the evidence index, so indexing runs alongside it.
+        _, questions = await asyncio.gather(
+            self._index_context(session_id, request.resume_text, job_data, job_requirements, company_research),
+            generate_questions(),
+        )
         answers = await self._draft_answers(session_id, questions, request.resume_text, progress)
 
         return SessionState(
@@ -101,15 +119,6 @@ class AnalysisPipeline:
                 "warnings": [w for w in (job_data.get("warning"), resume_warning) if w],
             },
         )
-
-    async def _load_job(
-        self, job_url: str, job_text: str, progress: ProgressReporter
-    ) -> tuple[dict[str, Any], CompanyResearch]:
-        job_data = await self.job_scraper.parse_text(job_text, job_url)
-        progress.finish("job")
-        company_research = await self._research_company(job_data)
-        progress.finish("research")
-        return job_data, company_research
 
     @staticmethod
     def _build_job_requirements(job_url: str, job_data: dict[str, Any]) -> JobRequirements:
@@ -138,17 +147,17 @@ class AnalysisPipeline:
             logger.warning("Resume parsing failed; continuing without structured resume data.", exc_info=True)
             return {}, "The resume could not be analyzed in detail, so questions may be less tailored."
 
-    async def _research_company(self, job_data: dict[str, Any]) -> CompanyResearch:
-        company_name = job_data.get("company") or ""
-        if not company_name:
-            return CompanyResearch(company_name=None)
+    async def _research_company(self, job_text: str) -> CompanyResearch | None:
+        """Research the hiring company from the posting text; None if it is too short or this fails.
 
+        Runs before the job is parsed, so the company name is not known yet and the model finds it.
+        """
+        if len(job_text.split()) < MIN_JOB_TEXT_WORDS:
+            return None
         try:
-            research_data = await self.company_research_service.research(
-                company_name, job_data.get("raw_text", "")
-            )
+            research_data = await self.company_research_service.research(None, job_text)
             return CompanyResearch(
-                company_name=research_data.get("company_name") or company_name,
+                company_name=research_data.get("company_name") or None,
                 website=safe_url(research_data.get("website", "")),
                 summary=research_data.get("summary") or None,
                 products=research_data.get("products", []),
@@ -157,8 +166,23 @@ class AnalysisPipeline:
                 interview_signals=research_data.get("interview_signals", []),
             )
         except Exception:
-            logger.warning("Company research failed for %r.", company_name, exc_info=True)
-            return CompanyResearch(company_name=company_name)
+            logger.warning("Company research failed.", exc_info=True)
+            return None
+
+    @staticmethod
+    def _merge_company(job_data: dict[str, Any], research: CompanyResearch | None) -> CompanyResearch:
+        """Combine the research with the company name from the parsed job.
+
+        Without a company in the job posting, research is used only if it found a company name,
+        so a posting that names no employer gets no invented company details.
+        """
+        job_company = job_data.get("company") or None
+        if research is None:
+            return CompanyResearch(company_name=job_company)
+        if job_company:
+            # The parsed job's name wins so the report shows one consistent company name.
+            return research.model_copy(update={"company_name": job_company})
+        return research if research.company_name else CompanyResearch(company_name=None)
 
     async def _index_context(
         self,
