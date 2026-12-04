@@ -179,3 +179,35 @@ def test_coerce_str_list_wraps_scalars_and_drops_blanks():
     assert coerce_str_list("Python") == ["Python"]
     assert coerce_str_list(["Python", " ", 3]) == ["Python", "3"]
     assert coerce_str_list(None) == []
+
+
+def test_generate_sends_effort_only_when_given():
+    bodies = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        return message(text("ok"))
+
+    client = client_with(handler)
+    asyncio.run(client.generate("hi", effort="low"))
+    asyncio.run(client.generate("hi"))
+
+    assert bodies[0]["output_config"] == {"effort": "low"}
+    assert "output_config" not in bodies[1]
+
+
+def test_haiku_requests_carry_no_server_side_fallback():
+    bodies = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        return message(text("ok"))
+
+    haiku = LLMClient(
+        api_key="test-key",
+        model="claude-haiku-5-5",
+        http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)),
+    )
+    asyncio.run(haiku.generate("hi"))
+
+    assert "fallbacks" not in bodies[0]

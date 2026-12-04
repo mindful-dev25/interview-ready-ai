@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from typing import Any
+from typing import Any, Literal
 
 import anthropic
 
@@ -13,6 +13,22 @@ _MAX_OUTPUT_TOKENS = 16_000
 # When a safety classifier declines a request, the API re-runs it on the model
 # Anthropic recommends for that case instead of returning the refusal.
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+
+
+def _has_server_side_fallback(model: str) -> bool:
+    """Haiku models have no server-side fallback: a list of fallbacks is rejected there."""
+    return not model.startswith("claude-haiku")
+
+
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+# For calls that only pull structured facts out of text (job posting, resume, company details):
+# they need little reasoning, and less thinking makes them return much sooner.
+EXTRACTION_EFFORT: Effort = "low"
+# Interview answers are short pieces of writing; low effort keeps the ten parallel drafts quick.
+DRAFTING_EFFORT: Effort = "low"
+# The questions shape the whole session, so that single call gets a little more thinking.
+QUESTION_EFFORT: Effort = "medium"
 
 
 class LLMConfigurationError(RuntimeError):
@@ -63,7 +79,14 @@ class LLMClient:
         self._client: anthropic.AsyncAnthropic | None = None
         self._client_loop: asyncio.AbstractEventLoop | None = None
 
-    async def generate(self, prompt: str, system_prompt: str | None = None) -> str:
+    async def generate(
+        self, prompt: str, system_prompt: str | None = None, effort: Effort | None = None
+    ) -> str:
+        """Send one prompt and return the reply text.
+
+        ``effort`` sets how much the model thinks before answering; ``"low"`` suits simple
+        extraction and is much faster. Left as None, the model's default is used.
+        """
         api_key, model = self._validated_config()
         user_content = prompt.strip()
         if not user_content:
@@ -73,12 +96,15 @@ class LLMClient:
             "model": model,
             "max_tokens": _MAX_OUTPUT_TOKENS,
             "messages": [{"role": "user", "content": user_content}],
-            "betas": [_FALLBACK_BETA],
-            "fallbacks": "default",
         }
+        if _has_server_side_fallback(model):
+            request["betas"] = [_FALLBACK_BETA]
+            request["fallbacks"] = "default"
         system_content = (system_prompt or "").strip()
         if system_content:
             request["system"] = system_content
+        if effort is not None:
+            request["output_config"] = {"effort": effort}
 
         try:
             response = await self._sdk_client(api_key).beta.messages.create(**request)

@@ -14,7 +14,12 @@ class Settings(BaseSettings):
     api_port: int = 8000
 
     anthropic_api_key: str = ""
+    # Used for the final report and for revising answers.
     claude_model: str = "claude-opus-5-5"
+    # The analysis uses faster models: one for writing questions and drafting answers,
+    # and a smaller one for pulling facts out of the job posting, resume and company text.
+    claude_drafting_model: str = "claude-sonnet-5-5"
+    claude_extraction_model: str = "claude-haiku-5-5"
 
     # Sign in with Google: the OAuth client ID from Google Cloud Console. When set, every API call
     # except /health and /auth needs a signed-in Google account. Left empty, the app is open to everyone.

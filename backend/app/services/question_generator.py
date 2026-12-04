@@ -1,7 +1,7 @@
 import json
 from typing import Any
 
-from app.core.llm import LLMClient
+from app.core.llm import QUESTION_EFFORT, LLMClient
 from app.core.llm_json import coerce_str_list, coerce_text, parse_json_response
 from app.schemas import InterviewQuestion
 
@@ -28,7 +28,7 @@ class QuestionGenerator:
         skill_gaps: list[str] | None = None,
     ) -> list[InterviewQuestion]:
         prompt = self._build_prompt(resume_data, job_requirements, company_research, skill_gaps or [])
-        response = await self.llm.generate(prompt=prompt, system_prompt=_SYSTEM_PROMPT)
+        response = await self.llm.generate(prompt=prompt, system_prompt=_SYSTEM_PROMPT, effort=QUESTION_EFFORT)
         parsed = parse_json_response(response, expect=list, context="generating questions")
         return self._normalize_questions(parsed)
 

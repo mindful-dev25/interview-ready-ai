@@ -66,7 +66,7 @@ Dependencies are managed with [uv](https://docs.astral.sh/uv/). `uv sync` create
 
 The backend runs at `http://localhost:8000` by default.
 
-Set `ANTHROPIC_API_KEY` in `backend/.env` before using LLM generation. Create the key in the Claude Console; a claude.ai subscription does not include API access. `CLAUDE_MODEL` selects the model and defaults to `claude-opus-5-5`.
+Set `ANTHROPIC_API_KEY` in `backend/.env` before using LLM generation. Create the key in the Claude Console; a claude.ai subscription does not include API access. `CLAUDE_MODEL` selects the model for the final report and answer revisions and defaults to `claude-opus-5-5`. The analysis uses faster models: `CLAUDE_DRAFTING_MODEL` (default `claude-sonnet-5-5`) writes the questions and drafts the answers, and `CLAUDE_EXTRACTION_MODEL` (default `claude-haiku-5-5`) reads the job posting, resume and company details.
 
 Note: Retrieval and session persistence are local, file-based services. LLM generation uses the Claude API.
 
