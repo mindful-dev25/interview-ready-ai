@@ -14,12 +14,14 @@ from fakes import (
 
 from app.api.dependencies import (
     get_analysis_pipeline,
+    get_analysis_rate_limiter,
     get_answer_reviser,
     get_llm_client,
     get_report_generator,
     get_session_store,
 )
 from app.config import settings
+from app.core.rate_limiter import RateLimiter
 from app.main import app
 from app.services.analysis_pipeline import AnalysisPipeline
 from app.services.answer_drafter import AnswerDrafter
@@ -41,7 +43,13 @@ def reviser(tmp_path) -> ReviserThatApprovesAnotherAnswerMeanwhile:
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch, scraper, reviser) -> TestClient:
+def analysis_rate_limiter() -> RateLimiter:
+    # A fresh limiter per test, so analyses started by earlier tests do not count.
+    return RateLimiter(limit=10, window_seconds=3600)
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch, scraper, reviser, analysis_rate_limiter) -> TestClient:
     # The API tests run signed out, even when backend/.env sets an app password.
     monkeypatch.setattr(settings, "app_password", "")
     rag = RAGService(VectorStore(persist_dir=str(tmp_path / "index")))
@@ -61,6 +69,7 @@ def client(tmp_path, monkeypatch, scraper, reviser) -> TestClient:
     overrides = {
         get_session_store: lambda: reviser.store,
         get_analysis_pipeline: lambda: pipeline,
+        get_analysis_rate_limiter: lambda: analysis_rate_limiter,
         get_llm_client: lambda: llm,
         get_answer_reviser: lambda: reviser,
         get_report_generator: lambda: report_generator,

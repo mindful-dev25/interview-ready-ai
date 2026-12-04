@@ -7,6 +7,7 @@ them with ``app.dependency_overrides[get_x] = lambda: fake``.
 from functools import lru_cache
 
 from app.core.llm import LLMClient
+from app.core.rate_limiter import RateLimiter
 from app.services.analysis_pipeline import AnalysisPipeline
 from app.services.answer_drafter import AnswerDrafter
 from app.services.answer_reviser import AnswerReviser
@@ -42,6 +43,14 @@ def get_extraction_llm_client() -> LLMClient:
 
 def all_llm_clients() -> list[LLMClient]:
     return [get_llm_client(), get_drafting_llm_client(), get_extraction_llm_client()]
+
+
+@lru_cache
+def get_analysis_rate_limiter() -> RateLimiter:
+    """Counts the analyses each client IP starts, across the plain and streaming endpoints."""
+    return RateLimiter(
+        limit=settings.analysis_rate_limit, window_seconds=settings.analysis_rate_limit_window_seconds
+    )
 
 
 @lru_cache

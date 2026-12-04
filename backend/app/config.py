@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     # startup, so everyone has to sign in again after each restart or deploy.
     session_secret: str = ""
 
+    # How many analyses one IP address may start in each window. Each analysis makes many Claude
+    # calls, so this caps what one client can spend. 0 turns the limit off.
+    analysis_rate_limit: int = 10
+    analysis_rate_limit_window_seconds: int = 3600
+
     chroma_persist_dir: str = "./chroma_db"
     session_store_path: str = "./sessions"
     allowed_origins: Annotated[list[str], NoDecode] = Field(
