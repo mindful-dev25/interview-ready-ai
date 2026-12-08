@@ -12,37 +12,26 @@ import type {
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api";
 
-const lockListeners = new Set<() => void>();
-
-/** Called when the backend refuses a call because the sign-in is missing or has expired, so the sign-in screen can return. */
-export function onLocked(listener: () => void): () => void {
-  lockListeners.add(listener);
-  return () => lockListeners.delete(listener);
-}
-
 /**
- * Send every call through here. The session cookie from signing in goes with it (also when the API is on
- * another origin, as in local development), and a refusal brings the sign-in screen back.
+ * Send every call through here. The session cookie from signing in goes with it, also when the API is on
+ * another origin, as in local development. Without it the backend treats the call as a guest's.
  */
-async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, credentials: "include" });
-  if (response.status === 401) lockListeners.forEach((listener) => listener());
-  return response;
+function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(`${API_BASE_URL}${path}`, { ...init, credentials: "include" });
 }
 
-/** Whether the backend needs the app password, and whether this browser has signed in with it. */
+/** Whether signing in is possible, whether this browser is signed in, and what it has left today. */
 export async function authStatus(): Promise<AuthStatus> {
   forgetOldPassword();
-  const response = await fetch(`${API_BASE_URL}/auth`, { credentials: "include" });
+  const response = await apiFetch("/auth");
   if (!response.ok) throw await errorFrom(response, "Could not reach the server.");
   return response.json();
 }
 
 /** Send the app password to the backend, which checks it and sets the session cookie. */
 export async function signIn(password: string): Promise<AuthStatus> {
-  const response = await fetch(`${API_BASE_URL}/auth/sign-in`, {
+  const response = await apiFetch("/auth/sign-in", {
     method: "POST",
-    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ password }),
   });
@@ -51,7 +40,7 @@ export async function signIn(password: string): Promise<AuthStatus> {
 }
 
 export async function signOut(): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/auth/sign-out`, { method: "POST", credentials: "include" });
+  const response = await apiFetch("/auth/sign-out", { method: "POST" });
   if (!response.ok) throw await errorFrom(response, "Could not sign out.");
 }
 

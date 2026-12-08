@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import SignInGate from "@/components/SignInGate";
+import AccountProvider from "@/components/Account";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <SignInGate>{children}</SignInGate>
+        <AccountProvider>{children}</AccountProvider>
       </body>
     </html>
   );

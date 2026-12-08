@@ -8,6 +8,7 @@ from functools import lru_cache
 
 from app.core.llm import LLMClient
 from app.core.rate_limiter import RateLimiter
+from app.core.usage_limit import DailyLimit, UsageLedger
 from app.services.analysis_pipeline import AnalysisPipeline
 from app.services.answer_drafter import AnswerDrafter
 from app.services.answer_reviser import AnswerReviser
@@ -46,11 +47,27 @@ def all_llm_clients() -> list[LLMClient]:
 
 
 @lru_cache
-def get_analysis_rate_limiter() -> RateLimiter:
-    """Counts the analyses each client IP starts, across the plain and streaming endpoints."""
-    return RateLimiter(
-        limit=settings.analysis_rate_limit, window_seconds=settings.analysis_rate_limit_window_seconds
-    )
+def get_usage_ledger() -> UsageLedger:
+    """Guests' recent uses, saved to a file so a restart does not reset the daily limits."""
+    return UsageLedger(path=settings.usage_store_path)
+
+
+@lru_cache
+def get_analysis_limit() -> DailyLimit:
+    """Analyses a guest IP may start per day, across the plain and streaming endpoints."""
+    return DailyLimit(get_usage_ledger(), "analyses", settings.guest_daily_analyses)
+
+
+@lru_cache
+def get_revision_limit() -> DailyLimit:
+    """Answer revisions and final reports a guest IP may ask Claude for per day."""
+    return DailyLimit(get_usage_ledger(), "revisions", settings.guest_daily_revisions)
+
+
+@lru_cache
+def get_sign_in_limiter() -> RateLimiter:
+    """Failed sign-ins per IP: 5 in 15 minutes, so the password cannot be guessed by trying many."""
+    return RateLimiter(limit=5, window_seconds=15 * 60)
 
 
 @lru_cache

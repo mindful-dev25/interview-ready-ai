@@ -13,15 +13,19 @@ from fakes import (
 )
 
 from app.api.dependencies import (
+    get_analysis_limit,
     get_analysis_pipeline,
-    get_analysis_rate_limiter,
     get_answer_reviser,
     get_llm_client,
     get_report_generator,
+    get_revision_limit,
     get_session_store,
+    get_sign_in_limiter,
+    get_usage_ledger,
 )
 from app.config import settings
 from app.core.rate_limiter import RateLimiter
+from app.core.usage_limit import DailyLimit, UsageLedger
 from app.main import app
 from app.services.analysis_pipeline import AnalysisPipeline
 from app.services.answer_drafter import AnswerDrafter
@@ -43,14 +47,32 @@ def reviser(tmp_path) -> ReviserThatApprovesAnotherAnswerMeanwhile:
 
 
 @pytest.fixture
-def analysis_rate_limiter() -> RateLimiter:
-    # A fresh limiter per test, so analyses started by earlier tests do not count.
-    return RateLimiter(limit=10, window_seconds=3600)
+def usage_ledger() -> UsageLedger:
+    # A fresh ledger per test, kept in memory, so uses by earlier tests do not count.
+    return UsageLedger()
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch, scraper, reviser, analysis_rate_limiter) -> TestClient:
-    # The API tests run signed out, even when backend/.env sets an app password.
+def analysis_limit(usage_ledger) -> DailyLimit:
+    # High enough that only the tests about the limit reach it; they lower it.
+    return DailyLimit(usage_ledger, "analyses", 100)
+
+
+@pytest.fixture
+def revision_limit(usage_ledger) -> DailyLimit:
+    return DailyLimit(usage_ledger, "revisions", 100)
+
+
+@pytest.fixture
+def sign_in_limiter() -> RateLimiter:
+    return RateLimiter(limit=5, window_seconds=15 * 60)
+
+
+@pytest.fixture
+def client(
+    tmp_path, monkeypatch, scraper, reviser, usage_ledger, analysis_limit, revision_limit, sign_in_limiter
+) -> TestClient:
+    # The API tests run as a guest with no app password, even when backend/.env sets one.
     monkeypatch.setattr(settings, "app_password", "")
     rag = RAGService(VectorStore(persist_dir=str(tmp_path / "index")))
     llm = FakeLLM(DRAFT_REPLY)
@@ -69,7 +91,10 @@ def client(tmp_path, monkeypatch, scraper, reviser, analysis_rate_limiter) -> Te
     overrides = {
         get_session_store: lambda: reviser.store,
         get_analysis_pipeline: lambda: pipeline,
-        get_analysis_rate_limiter: lambda: analysis_rate_limiter,
+        get_usage_ledger: lambda: usage_ledger,
+        get_analysis_limit: lambda: analysis_limit,
+        get_revision_limit: lambda: revision_limit,
+        get_sign_in_limiter: lambda: sign_in_limiter,
         get_llm_client: lambda: llm,
         get_answer_reviser: lambda: reviser,
         get_report_generator: lambda: report_generator,

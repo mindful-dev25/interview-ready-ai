@@ -42,11 +42,29 @@ class HealthResponse(BaseModel):
     app_name: str
 
 
+class UsageAllowance(BaseModel):
+    """A guest's daily allowance of one kind of use."""
+
+    limit: int
+    remaining: int
+    # When the next use frees up, if none is left now.
+    next_available_at: datetime | None = None
+
+
+class UsageStatus(BaseModel):
+    # True for a signed-in user, who has no limits; the allowances are then left out.
+    unlimited: bool
+    analyses: UsageAllowance | None = None
+    # Answer revisions and final reports together.
+    revisions: UsageAllowance | None = None
+
+
 class AuthStatusResponse(BaseModel):
-    # True when APP_PASSWORD is set, so every API call except /health and /auth needs a sign-in.
-    sign_in_required: bool
+    # True when APP_PASSWORD is set, so signing in is possible. Signing in is never required.
+    sign_in_available: bool
     # True when the request carries a valid session cookie.
     signed_in: bool = False
+    usage: UsageStatus
 
 
 class PasswordSignInRequest(BaseModel):

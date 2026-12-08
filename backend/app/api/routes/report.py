@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.dependencies import get_report_generator, get_session_store
 from app.api.session_helpers import load_session_or_404
+from app.api.usage import GuestAllowance, release, revision_allowance
 from app.schemas import AnalysisStatus, FinalReportResponse, HumanReviewStatus, InterviewAnswer, SessionState
 from app.services.report_generator import REPORT_FORMAT_VERSION, REVIEWED_STATUSES, ReportGenerator
 from app.services.report_markdown import tidy_report_markdown
@@ -24,6 +25,7 @@ async def get_final_report(
     session_id: str,
     store: SessionStore = Depends(get_session_store),
     report_generator: ReportGenerator = Depends(get_report_generator),
+    allowance: GuestAllowance = Depends(revision_allowance),
 ) -> FinalReportResponse:
     session = await load_session_or_404(store, session_id)
     reviewed = _reviewed_answers(session)
@@ -45,10 +47,16 @@ async def get_final_report(
             detail="Final report is available after all answers are reviewed.",
         )
 
+    # Only a report Claude has to write counts against a guest's daily limit, and only if it succeeds.
+    use = allowance.reserve()
     try:
         report_body = await report_generator.generate(session)
     except ValueError as exc:
+        release(use)
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception:
+        release(use)
+        raise
 
     final_report = FinalReportResponse(
         session_id=session_id,

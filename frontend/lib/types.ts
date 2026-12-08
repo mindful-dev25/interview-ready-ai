@@ -6,11 +6,28 @@ export type HumanReviewStatus = "pending" | "approved" | "edited" | "needs_revis
 
 export type ReviewAction = "approve" | "edit" | "request_revision";
 
+/** A guest's daily allowance of one kind of use, in a rolling 24 hours. */
+export type UsageAllowance = {
+  limit: number;
+  remaining: number;
+  // When the next use frees up, if none is left now (ISO 8601).
+  next_available_at?: string | null;
+};
+
+export type UsageStatus = {
+  // True when signed in: no limits, and the allowances are left out.
+  unlimited: boolean;
+  analyses?: UsageAllowance | null;
+  // Answer revisions and final reports together.
+  revisions?: UsageAllowance | null;
+};
+
 export type AuthStatus = {
-  // True when the backend sets APP_PASSWORD, so the app needs a sign-in.
-  sign_in_required: boolean;
+  // True when the backend sets APP_PASSWORD, so signing in is possible. It is never required.
+  sign_in_available: boolean;
   // True when this browser has signed in.
   signed_in: boolean;
+  usage: UsageStatus;
 };
 
 export type EvidenceItem = {

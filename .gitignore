@@ -45,6 +45,7 @@ backend/.chroma/
 backend/.sessions/
 backend/chroma_db/
 backend/sessions/
+backend/usage.json
 backend/uploads/
 backend/logs/
 chroma_db/

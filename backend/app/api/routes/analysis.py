@@ -1,23 +1,17 @@
 import asyncio
 import json
 import logging
-import math
 from collections.abc import AsyncIterator
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
-from app.api.dependencies import (
-    get_analysis_pipeline,
-    get_analysis_rate_limiter,
-    get_llm_client,
-    get_session_store,
-)
+from app.api.dependencies import get_analysis_pipeline, get_llm_client, get_session_store
 from app.api.session_helpers import load_session_or_404
+from app.api.usage import GuestAllowance, analysis_allowance, release
 from app.core.llm import LLMClient, LLMConfigurationError
-from app.core.rate_limiter import RateLimiter
 from app.schemas import AnalysisRequest, AnalysisResponse, SessionState
 from app.services.analysis_pipeline import AnalysisPipeline
 from app.services.analysis_progress import AnalysisProgress
@@ -32,60 +26,38 @@ router = APIRouter(tags=["analysis"])
 KEEPALIVE_SECONDS = 15.0
 
 
-async def limit_analyses_per_client(
-    request: Request, limiter: RateLimiter = Depends(get_analysis_rate_limiter)
-) -> None:
-    """Refuse with 429 once this client IP has started too many analyses in the window.
-
-    uvicorn sets ``request.client`` from X-Forwarded-For when the request comes through the
-    Next.js proxy on 127.0.0.1, taking the address the outermost proxy recorded, which the
-    caller cannot forge.
-    """
-    client_ip = request.client.host if request.client else "unknown"
-    wait = limiter.hit(client_ip)
-    if wait is None:
-        return
-    seconds = max(1, math.ceil(wait))
-    minutes = math.ceil(seconds / 60)
-    logger.warning("Analysis rate limit reached for %s.", client_ip)
-    raise HTTPException(
-        status_code=429,
-        detail=(
-            "You have started too many analyses for now. "
-            f"Try again in {minutes} minute{'s' if minutes != 1 else ''}."
-        ),
-        headers={"Retry-After": str(seconds)},
-    )
-
-
-@router.post(
-    "/analysis", response_model=AnalysisResponse, dependencies=[Depends(limit_analyses_per_client)]
-)
+@router.post("/analysis", response_model=AnalysisResponse)
 async def create_analysis(
     request: AnalysisRequest,
     pipeline: AnalysisPipeline = Depends(get_analysis_pipeline),
     store: SessionStore = Depends(get_session_store),
     llm: LLMClient = Depends(get_llm_client),
+    allowance: GuestAllowance = Depends(analysis_allowance),
 ) -> AnalysisResponse:
     _require_configured_llm(llm)
+    use = allowance.reserve()
     session_id = str(uuid4())
     try:
         state = await pipeline.run(session_id, request)
     except ValueError as exc:
+        # Only analyses that succeed count against a guest's daily limit.
+        release(use)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
+        release(use)
         raise HTTPException(status_code=500, detail=f"Analysis failed: {exc}") from exc
 
     await store.save(session_id, state)
     return _analysis_response(session_id, state)
 
 
-@router.post("/analysis/stream", dependencies=[Depends(limit_analyses_per_client)])
+@router.post("/analysis/stream")
 async def stream_analysis(
     request: AnalysisRequest,
     pipeline: AnalysisPipeline = Depends(get_analysis_pipeline),
     store: SessionStore = Depends(get_session_store),
     llm: LLMClient = Depends(get_llm_client),
+    allowance: GuestAllowance = Depends(analysis_allowance),
 ) -> StreamingResponse:
     """Run an analysis while reporting progress.
 
@@ -95,6 +67,8 @@ async def stream_analysis(
     appear in between to keep the connection alive.
     """
     _require_configured_llm(llm)
+    # Reserved before the stream starts, so a guest who has used everything gets a plain 429.
+    use = allowance.reserve()
     session_id = str(uuid4())
 
     async def events() -> AsyncIterator[str]:
@@ -116,8 +90,11 @@ async def stream_analysis(
             await store.save(session_id, state)
             yield _event("result", data=_analysis_response(session_id, state).model_dump(mode="json"))
         except ValueError as exc:
+            # Only analyses that succeed count against a guest's daily limit.
+            release(use)
             yield _event("error", detail=str(exc))
         except Exception as exc:
+            release(use)
             logger.exception("Analysis %s failed.", session_id)
             yield _event("error", detail=f"Analysis failed: {exc}")
         finally:
