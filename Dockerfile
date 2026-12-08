@@ -31,7 +31,7 @@ COPY --from=frontend /app/frontend/.next/static /app/frontend/.next/static
 COPY start.sh /app/start.sh
 RUN chmod +x /app/start.sh
 
-# Sessions and the retrieval index live under /data: mount a persistent disk there.
+# Sessions, the retrieval index and guests' daily usage live under /data: mount a persistent disk there.
 ENV PATH="/app/backend/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     NODE_ENV=production \
@@ -39,6 +39,7 @@ ENV PATH="/app/backend/.venv/bin:$PATH" \
     APP_ENV=production \
     SESSION_STORE_PATH=/data/sessions \
     CHROMA_PERSIST_DIR=/data/index \
+    USAGE_STORE_PATH=/data/usage.json \
     PORT=10000
 EXPOSE 10000
 CMD ["/app/start.sh"]

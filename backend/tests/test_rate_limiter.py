@@ -1,10 +1,6 @@
-"""Tests for the per-IP limit on starting analyses."""
-
-from fakes import RESUME_TEXT
+"""Tests for the sliding-window limiter that slows down password guessing."""
 
 from app.core.rate_limiter import RateLimiter
-
-ANALYSIS = {"job_text": "We are hiring a Software Engineer.", "resume_text": RESUME_TEXT}
 
 
 class FakeClock:
@@ -75,30 +71,21 @@ def test_idle_addresses_are_forgotten():
     assert set(limiter._hits) == {"4.4.4.4"}
 
 
-def test_analysis_is_refused_with_429_once_the_limit_is_reached(client, analysis_rate_limiter):
-    analysis_rate_limiter.limit = 2
-    for _ in range(2):
-        assert client.post("/api/analysis", json=ANALYSIS).status_code == 200
+def test_wait_peeks_without_recording_a_hit():
+    clock = FakeClock()
+    limiter = RateLimiter(limit=1, window_seconds=60, clock=clock)
 
-    response = client.post("/api/analysis", json=ANALYSIS)
-
-    assert response.status_code == 429
-    assert 3540 <= int(response.headers["Retry-After"]) <= 3600
-    assert response.json()["detail"] == "You have started too many analyses for now. Try again in 60 minutes."
-
-
-def test_streamed_and_plain_analyses_share_one_limit(client, analysis_rate_limiter):
-    analysis_rate_limiter.limit = 2
-    assert client.post("/api/analysis", json=ANALYSIS).status_code == 200
-    assert client.post("/api/analysis/stream", json=ANALYSIS).status_code == 200
-
-    assert client.post("/api/analysis/stream", json=ANALYSIS).status_code == 429
-    assert client.post("/api/analysis", json=ANALYSIS).status_code == 429
+    assert limiter.wait("1.2.3.4") is None
+    assert limiter.wait("1.2.3.4") is None
+    limiter.hit("1.2.3.4")
+    clock.now += 20
+    assert limiter.wait("1.2.3.4") == 40
 
 
-def test_reading_a_saved_analysis_is_not_limited(client, analysis_rate_limiter):
-    analysis_rate_limiter.limit = 1
-    session_id = client.post("/api/analysis", json=ANALYSIS).json()["session_id"]
+def test_clear_forgets_an_address():
+    limiter = RateLimiter(limit=1, window_seconds=60, clock=FakeClock())
+    limiter.hit("1.2.3.4")
 
-    for _ in range(5):
-        assert client.get(f"/api/analysis/{session_id}").status_code == 200
+    limiter.clear("1.2.3.4")
+
+    assert limiter.hit("1.2.3.4") is None

@@ -21,17 +21,20 @@ class Settings(BaseSettings):
     claude_drafting_model: str = "claude-sonnet-5-5"
     claude_extraction_model: str = "claude-haiku-5-5"
 
-    # A shared password for the whole app. When set, every API call except /health and /auth needs a
-    # browser that has signed in with it. Left empty, the app is open to everyone.
+    # The owner password. Signing in with it is optional and gives unlimited use; everyone else uses
+    # the app as a guest, within the daily limits below. Left empty, nobody can sign in.
     app_password: str = ""
     # Signs the session cookie given out after signing in. Left empty, a random secret is made at
     # startup, so everyone has to sign in again after each restart or deploy.
     session_secret: str = ""
 
-    # How many analyses one IP address may start in each window. Each analysis makes many Claude
-    # calls, so this caps what one client can spend. 0 turns the limit off.
-    analysis_rate_limit: int = 10
-    analysis_rate_limit_window_seconds: int = 3600
+    # What one guest IP address may do in a rolling 24 hours. Each analysis makes many Claude calls;
+    # revisions covers answer revisions and final reports, one Claude call each. Only successful
+    # uses count. 0 means guests cannot do it at all, so the password is needed.
+    guest_daily_analyses: int = 3
+    guest_daily_revisions: int = 30
+    # Where guests' recent uses are saved, so a restart does not reset the daily limits.
+    usage_store_path: str = "./usage.json"
 
     chroma_persist_dir: str = "./chroma_db"
     session_store_path: str = "./sessions"

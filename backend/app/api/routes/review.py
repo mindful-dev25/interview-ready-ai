@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.dependencies import get_answer_reviser, get_session_store
 from app.api.session_helpers import find_answer_or_404, load_session_or_404, save_session
+from app.api.usage import GuestAllowance, release, revision_allowance
 from app.core.llm import LLMConfigurationError
 from app.schemas import (
     CitationGuardrailResult,
@@ -63,6 +64,7 @@ async def revise_answer(
     request: RevisionRequest,
     store: SessionStore = Depends(get_session_store),
     reviser: AnswerReviser = Depends(get_answer_reviser),
+    allowance: GuestAllowance = Depends(revision_allowance),
 ) -> RevisionResponse:
     session = await load_session_or_404(store, request.session_id)
     answer = find_answer_or_404(session, request.answer_id)
@@ -70,14 +72,18 @@ async def revise_answer(
     if not request.reviewer_notes.strip():
         raise HTTPException(status_code=400, detail="reviewer_notes is required to request a revision.")
 
+    use = allowance.reserve()
     try:
         revised_text = await reviser.revise(answer, request.reviewer_notes)
     except LLMConfigurationError as exc:
+        # Only revisions that succeed count against a guest's daily limit.
+        release(use)
         raise HTTPException(
             status_code=503,
             detail=f"LLM not configured: {exc} Restart the server after editing backend/.env.",
         ) from exc
     except Exception as exc:
+        release(use)
         raise HTTPException(status_code=502, detail=f"LLM revision failed: {exc}") from exc
 
     # The LLM call above takes seconds. Reload so reviews of other answers made

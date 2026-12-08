@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from "react";
+import { AccountStatus, analysesUsedUp, UsageNote, useAccount } from "@/components/Account";
 import AnalysisProgress from "@/components/AnalysisProgress";
 import AnswerReviewCard from "@/components/AnswerReviewCard";
 import EvidencePanel from "@/components/EvidencePanel";
@@ -8,7 +9,6 @@ import FinalReport from "@/components/FinalReport";
 import HumanReviewControls from "@/components/HumanReviewControls";
 import JobUrlInput from "@/components/JobUrlInput";
 import ResumeUpload from "@/components/ResumeUpload";
-import { AccountStatus } from "@/components/SignInGate";
 import { useInterviewSession } from "@/lib/hooks/useInterviewSession";
 import { useResumeInput } from "@/lib/hooks/useResumeInput";
 
@@ -16,7 +16,10 @@ export default function Home() {
   const [jobUrl, setJobUrl] = useState("");
   const [jobText, setJobText] = useState("");
   const resume = useResumeInput();
-  const session = useInterviewSession();
+  const account = useAccount();
+  // Each analysis, revision and new report may use part of a guest's daily allowance.
+  const session = useInterviewSession({ onUsageChange: account.refresh });
+  const usedUp = analysesUsedUp(account.status);
   const { revision, report, reviewCounts } = session;
 
   return (
@@ -41,12 +44,14 @@ export default function Home() {
             />
             <JobUrlInput jobUrl={jobUrl} onJobUrlChange={setJobUrl} jobText={jobText} onJobTextChange={setJobText} />
           </div>
-          <div className="flex justify-end">
+          <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-end">
+            <UsageNote className="sm:text-right" />
             <button
               type="button"
               onClick={() => session.analyze(jobUrl, resume.resumeText, jobText)}
-              // Also blocked while a resume file is still being read, so it is not left out of the analysis.
-              disabled={session.loading || resume.isReadingFile}
+              // Also blocked while a resume file is still being read, so it is not left out of the analysis,
+              // and when a guest has no analyses left today.
+              disabled={session.loading || resume.isReadingFile || usedUp}
               className="min-h-11 w-full rounded-md bg-primary px-8 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               {session.loading ? "Analyzing..." : "Analyze"}

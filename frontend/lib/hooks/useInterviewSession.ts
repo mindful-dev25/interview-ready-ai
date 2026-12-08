@@ -3,8 +3,13 @@ import { fetchFinalReport, requestRevision, reviewAnswer, startAnalysis } from "
 import { collectEvidence, countReviews, errorMessage, indexEvidence, isReviewed } from "@/lib/answers";
 import type { AnalysisProgressUpdate, AnalysisStatus, InterviewAnswer, ReviewAction } from "@/lib/types";
 
+type Options = {
+  /** Called after each call that may have used part of a guest's daily allowance, whether it succeeded or not. */
+  onUsageChange?: () => void;
+};
+
 /** Session state and API actions for analysis, answer review, revision, and the final report. */
-export function useInterviewSession() {
+export function useInterviewSession({ onUsageChange }: Options = {}) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [analysisStatus, setAnalysisStatus] = useState<AnalysisStatus>("queued");
   const [answers, setAnswers] = useState<InterviewAnswer[]>([]);
@@ -64,6 +69,7 @@ export function useInterviewSession() {
     } finally {
       setLoading(false);
       setProgress(null);
+      onUsageChange?.();
     }
   }
 
@@ -137,6 +143,7 @@ export function useInterviewSession() {
     } catch (error: unknown) {
       setReviewError(errorMessage(error, "Revision failed."));
     } finally {
+      onUsageChange?.();
       setRevisionLoading(false);
       setRevisingAnswerId(null);
       setRevisionNotes("");
@@ -158,6 +165,7 @@ export function useInterviewSession() {
     } catch (error: unknown) {
       setReportError(errorMessage(error, "Failed to load the final report."));
     } finally {
+      onUsageChange?.();
       setReportLoading(false);
     }
   }

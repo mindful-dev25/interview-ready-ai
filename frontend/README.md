@@ -16,5 +16,5 @@ The app runs at `http://localhost:3000`.
 
 - `app/page.tsx` composes the page.
 - `lib/hooks/` holds the session state and API actions (`useInterviewSession`) and resume input (`useResumeInput`).
-- `components/SignInGate.tsx` asks for the app password when the backend sets `APP_PASSWORD`, and `AccountStatus` in the same file shows a sign-out button while signed in. The page needs no setting of its own, because it asks `GET /api/auth` whether a password is needed. `lib/api.ts` sends the session cookie with every call (`credentials: "include"`), and `lib/types.ts` mirrors the backend response models.
+- `components/Account.tsx` handles the optional sign-in. `AccountProvider` asks `GET /api/auth` whether signing in is possible and what this browser has left today, and holds the sign-in dialog. `AccountStatus` shows a **Guest** badge and **Sign in**, or **Sign out**, at the top right; `UsageNote` shows a guest's analyses left today next to **Analyze**, or "Unlimited analyses" when signed in. The page refreshes it after each analysis, revision and report. `lib/api.ts` sends the session cookie with every call (`credentials: "include"`), and `lib/types.ts` mirrors the backend response models.
 - `components/` holds the UI pieces, built with React, TypeScript, and Tailwind CSS.
