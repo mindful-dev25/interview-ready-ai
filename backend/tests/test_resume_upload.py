@@ -92,6 +92,12 @@ def test_tidy_resume_text_cleans_up_extraction_artifacts():
     assert tidy_resume_text(raw) == "Jane Doe\nBuilt workflows for finance, saving $200K.\n\n● Led a team"
 
 
+def test_extract_keeps_the_space_before_words_that_start_with_a_dot():
+    response = upload(make_pdf(["Skills: C# and .NET, Node .", "Kept secrets in .env files"]))
+
+    assert response.json()["text"].splitlines() == ["Skills: C# and .NET, Node.", "Kept secrets in .env files"]
+
+
 def test_extract_rejects_a_file_that_is_not_a_pdf():
     response = upload(b"Jane Doe\nSenior Engineer", filename="resume.pdf")
 

@@ -22,7 +22,8 @@ _SIGNATURE_SEARCH_BYTES = 1024
 # Single glyphs some fonts use for letter pairs; spelled out so "ﬁnance" still matches "finance".
 _LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st"})
 _SPACE_RUNS = re.compile(r"[ \t\u00a0]+")
-_SPACE_BEFORE_PUNCTUATION = re.compile(r" +([.,;:!?])")
+# A dot that starts a word, as in ".NET", is not punctuation.
+_SPACE_BEFORE_PUNCTUATION = re.compile(r" +([,;:!?]|\.(?!\w))")
 _BLANK_RUNS = re.compile(r"\n{3,}")
 
 Operation = tuple[list[Any], bytes]
