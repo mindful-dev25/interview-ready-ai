@@ -2,6 +2,7 @@
 
 import asyncio
 
+import pytest
 from fastapi.testclient import TestClient
 from fakes import EXPECTED_ANSWER_COUNT, JOB_PAGE_TEXT, RESUME_TEXT, FakeLLM
 
@@ -136,6 +137,28 @@ def test_approving_an_edited_answer_keeps_the_edit(client):
 
     assert approved["human_status"] == "approved"
     assert approved["answer"]["final_answer"] == "My own words."
+
+
+def test_editing_an_answer_checks_the_new_text(client):
+    session_id = start_analysis(client)["session_id"]
+
+    risky = review(client, session_id, "a1", action="edit", edited_answer="My number is 555-123-4567.")["answer"]
+    fixed = review(client, session_id, "a1", action="edit", edited_answer="Call the office.")["answer"]
+
+    assert any("sensitive" in claim["explanation"] for claim in risky["truthfulness_guardrail"]["claims"])
+    assert fixed["truthfulness_guardrail"]["claims"] == []
+
+
+@pytest.mark.parametrize("session_id", ["a b", "a:b", "x" * 200])
+def test_a_malformed_session_id_is_not_found(client, session_id):
+    answers = [
+        client.get(f"/api/analysis/{session_id}"),
+        client.get(f"/api/report/{session_id}"),
+        client.post("/api/review", json={"session_id": session_id, "answer_id": "a1", "action": "approve"}),
+        client.post("/api/revision", json={"session_id": session_id, "answer_id": "a1", "reviewer_notes": "Hi"}),
+    ]
+
+    assert [answer.status_code for answer in answers] == [404] * 4
 
 
 def test_revising_an_edited_answer_starts_from_the_edit(client, monkeypatch):

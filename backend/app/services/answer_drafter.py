@@ -107,17 +107,9 @@ class AnswerDrafter:
         if self.guardrails is None or not answer.draft_answer:
             return
         try:
-            # The rewrite suggestion costs an extra LLM call per flagged answer, so it is skipped here.
-            review = await self.guardrails.review_answer(
-                answer.draft_answer, evidence, resume_text, suggest_rewrite=False
-            )
+            await self.guardrails.check(answer, evidence, resume_text)
         except Exception:
             logger.warning("Guardrail review failed for answer %s.", answer.id, exc_info=True)
-            return
-
-        answer.truthfulness_guardrail = review["truthfulness_result"]
-        answer.citation_guardrail = review["citation_result"]
-        answer.suggested_safe_rewrite = review["suggested_safe_rewrite"]
 
     def _parse_response(self, response: str) -> dict[str, Any]:
         """Parse the labelled-line reply; fall back to the whole reply as the draft."""

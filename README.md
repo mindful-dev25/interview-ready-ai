@@ -95,7 +95,7 @@ Each card shows:
 
 ![A citation opened under an answer, showing the resume text it comes from](docs/screenshots/06-citation.png)
 
-**Read the guardrail notes.** When the checks flag something, for example a claim the evidence doesn't support or an answer that reads as generic, the card shows a yellow **N guardrail notes** line instead of **Guardrails passed**. Click it to see each note, then fix the answer with **Request revision** or **Edit**.
+**Read the guardrail notes.** When the checks flag something, for example a claim the evidence doesn't support or an answer that reads as generic, the card shows a yellow **N guardrail notes** line instead of **Guardrails passed**. Click it to see each note, then fix the answer with **Request revision** or **Edit**. Your edited text is checked again right away.
 
 ![An answer with its guardrail notes opened](docs/screenshots/07-guardrail-notes.png)
 

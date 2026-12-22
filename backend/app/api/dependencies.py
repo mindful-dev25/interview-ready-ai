@@ -81,6 +81,12 @@ def get_rag_service() -> RAGService:
 
 
 @lru_cache
+def get_guardrail_service() -> GuardrailService:
+    """Its LLM is used only for rewrite suggestions, which the app does not ask for."""
+    return GuardrailService(llm_client=get_llm_client())
+
+
+@lru_cache
 def get_answer_reviser() -> AnswerReviser:
     return AnswerReviser(llm_client=get_llm_client())
 
@@ -104,7 +110,6 @@ def get_analysis_pipeline() -> AnalysisPipeline:
         answer_drafter=AnswerDrafter(
             rag_service=rag_service,
             llm_client=drafting_llm,
-            # Its LLM is used only for rewrite suggestions, which the analysis skips.
-            guardrails=GuardrailService(llm_client=get_llm_client()),
+            guardrails=get_guardrail_service(),
         ),
     )

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.api.dependencies import get_answer_reviser, get_session_store
+from app.api.dependencies import get_answer_reviser, get_guardrail_service, get_session_store
 from app.api.session_helpers import find_answer_or_404, load_session_or_404, save_session
 from app.api.usage import GuestAllowance, release, revision_allowance
 from app.core.llm import LLMConfigurationError
@@ -17,6 +17,7 @@ from app.schemas import (
     TruthfulnessGuardrailResult,
 )
 from app.services.answer_reviser import AnswerReviser
+from app.services.guardrails import GuardrailService
 from app.storage.session_store import SessionStore
 
 router = APIRouter(tags=["review"])
@@ -26,6 +27,7 @@ router = APIRouter(tags=["review"])
 async def review_answer(
     request: ReviewActionRequest,
     store: SessionStore = Depends(get_session_store),
+    guardrails: GuardrailService = Depends(get_guardrail_service),
 ) -> ReviewActionResponse:
     session = await load_session_or_404(store, request.session_id)
     answer = find_answer_or_404(session, request.answer_id)
@@ -40,6 +42,12 @@ async def review_answer(
             raise HTTPException(status_code=400, detail="edited_answer is required for edit actions.")
         answer.human_status = HumanReviewStatus.edited
         answer.final_answer = request.edited_answer
+        # The earlier findings described the text before the edit.
+        await guardrails.check(
+            answer,
+            [item.model_dump(mode="json") for item in answer.evidence_used],
+            session.request.resume_text if session.request else None,
+        )
         message = "Answer edited and marked as reviewed."
     else:
         answer.human_status = HumanReviewStatus.needs_revision

@@ -1,4 +1,4 @@
-from app.services.report_generator import ANSWERS_MARKER, insert_answers
+from app.services.report_generator import ANSWERS_MARKER, answers_markdown, insert_answers
 
 ANSWERS = [
     {"question": "Tell me\nabout yourself.", "final_answer": "I build AI agents [evidence-1].\n\nI also lead teams [evidence-2][evidence-3]."},
@@ -27,3 +27,9 @@ def test_a_repeated_marker_is_removed():
 
     assert ANSWERS_MARKER not in report
     assert report.count("### Question 1") == 1
+
+
+def test_brackets_and_dots_that_belong_to_the_answer_are_kept():
+    answer = {"question": "Stack?", "final_answer": "I use [React, Vue] and arr[0] on .NET [evidence-1]."}
+
+    assert answers_markdown([answer]).endswith("I use [React, Vue] and arr[0] on .NET.")

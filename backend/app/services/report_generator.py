@@ -1,5 +1,4 @@
 import logging
-import re
 from typing import Any
 
 from app.core.llm import LLMClient, LLMGenerationError
@@ -40,26 +39,21 @@ ANSWERS_MARKER = "<!-- ANSWERS -->"
 _ANSWERS_HEADING = "## Interview Questions & Answers"
 # Bump when the report layout changes, so reports saved in an older layout are rebuilt.
 REPORT_FORMAT_VERSION = 1
-_SPACE_BEFORE_PUNCTUATION = re.compile(r"[ \t]+([.,;:!?])")
-_SPACE_RUNS = re.compile(r"[ \t]{2,}")
 
 
 def _bullets(items: list[str]) -> str:
     return "\n".join(f"- {item}" for item in items)
 
 
-def _without_citations(text: str) -> str:
-    """Drop ``[evidence-id]`` markers, which mean nothing outside the review screen."""
-    text = _SPACE_BEFORE_PUNCTUATION.sub(r"\1", strip_citations(text))
-    return _SPACE_RUNS.sub(" ", text).strip()
-
-
 def answers_markdown(answers: list[dict[str, Any]]) -> str:
-    """Every reviewed question with its full final answer, as the reviewer approved it."""
+    """Every reviewed question with its full final answer, as the reviewer approved it.
+
+    Only the citations are dropped, since they mean nothing outside the review screen.
+    """
     blocks = []
     for number, answer in enumerate(answers, start=1):
         question = " ".join(answer["question"].split())
-        blocks.append(f"### Question {number}\n\n**{question}**\n\n{_without_citations(answer['final_answer'])}")
+        blocks.append(f"### Question {number}\n\n**{question}**\n\n{strip_citations(answer['final_answer']).strip()}")
     return "\n\n".join(blocks)
 
 

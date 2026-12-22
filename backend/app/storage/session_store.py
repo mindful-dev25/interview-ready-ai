@@ -14,7 +14,8 @@ from pydantic import BaseModel
 from app.config import settings
 
 
-SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+$")
+# Bounded, because the id becomes a file name.
+SESSION_ID_PATTERN = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 
 
 class SessionStoreError(RuntimeError):
@@ -33,6 +34,9 @@ class SessionStore:
         self._write_json(session_path, payload)
 
     async def load(self, session_id: str) -> dict[str, Any] | None:
+        """Return the saved session, or None if there is none, also for an id no session can have."""
+        if not SESSION_ID_PATTERN.fullmatch(session_id):
+            return None
         session_path = self._session_path(session_id)
         if not session_path.exists():
             return None
@@ -89,7 +93,7 @@ class SessionStore:
     def _session_path(self, session_id: str) -> Path:
         if not SESSION_ID_PATTERN.fullmatch(session_id):
             raise ValueError(
-                "Session id may only contain letters, numbers, underscores, dots, and hyphens."
+                "Session id may only contain up to 128 letters, numbers, underscores, dots, and hyphens."
             )
         return self.path / f"{session_id}.json"
 

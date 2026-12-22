@@ -1,6 +1,7 @@
 from typing import Any
 
 from app.core.llm import LLMClient
+from app.schemas import InterviewAnswer
 from app.services.guardrails.checks import evaluate_citations, evaluate_truthfulness
 from app.services.guardrails.detectors import find_missing_citation_claims
 from app.services.guardrails.rewrite import SafeRewriter
@@ -13,6 +14,15 @@ class GuardrailService:
     def __init__(self, llm_client: LLMClient | None = None) -> None:
         self.llm = llm_client or LLMClient()
         self.rewriter = SafeRewriter(self.llm)
+
+    async def check(
+        self, answer: InterviewAnswer, evidence: list[dict[str, Any]], resume_text: str | None = None
+    ) -> None:
+        """Check the answer's current text and store the results on it, without calling the LLM."""
+        review = await self.review_answer(answer.current_text, evidence, resume_text, suggest_rewrite=False)
+        answer.truthfulness_guardrail = review["truthfulness_result"]
+        answer.citation_guardrail = review["citation_result"]
+        answer.suggested_safe_rewrite = None
 
     async def review_answer(
         self,

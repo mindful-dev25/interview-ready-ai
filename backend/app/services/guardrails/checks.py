@@ -11,7 +11,7 @@ from app.services.guardrails.detectors import (
     missing_citation_claim,
     resume_evidence_ids,
 )
-from app.services.guardrails.text import split_sentences
+from app.services.guardrails.text import split_sentences, word_stems
 
 # Each flagged claim knocks this much off a perfect truthfulness score of 1.0.
 _PENALTY_PER_CLAIM = 0.15
@@ -24,9 +24,9 @@ def evaluate_truthfulness(
     resume_text: str | None = None,
 ) -> TruthfulnessGuardrailResult:
     resume_ids = resume_evidence_ids(evidence)
-    resume_text_lower = resume_text.lower() if resume_text else ""
+    resume_stems = word_stems(resume_text or "")
     # Without any resume there is nothing to check personal claims against.
-    has_resume = bool(resume_ids or resume_text_lower)
+    has_resume = bool(resume_ids or resume_stems)
 
     claims: list[GuardrailClaim] = [
         missing_citation_claim(sentence) for sentence in missing_citation_sentences
@@ -36,7 +36,7 @@ def evaluate_truthfulness(
         for finding in (
             find_sensitive_information(sentence),
             find_exaggeration(sentence),
-            find_claim_not_in_resume(sentence, resume_ids, resume_text_lower) if has_resume else None,
+            find_claim_not_in_resume(sentence, resume_ids, resume_stems) if has_resume else None,
         ):
             if finding:
                 claims.append(finding)

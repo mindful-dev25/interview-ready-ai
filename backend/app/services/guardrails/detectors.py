@@ -11,7 +11,7 @@ from app.services.guardrails.text import (
     has_assertion,
     has_citation,
     has_personal_reference,
-    long_words,
+    is_backed_by,
     split_sentences,
 )
 
@@ -74,14 +74,14 @@ def find_exaggeration(sentence: str) -> GuardrailClaim | None:
 def find_claim_not_in_resume(
     sentence: str,
     resume_evidence_ids: set[str],
-    resume_text_lower: str,
+    resume_stems: set[str],
 ) -> GuardrailClaim | None:
-    """Flag a personal assertion that neither cites resume evidence nor overlaps the resume text."""
+    """Flag a personal assertion that neither cites resume evidence nor matches the resume text."""
     if not has_personal_reference(sentence) or not has_assertion(sentence):
         return None
     if set(extract_evidence_ids(sentence)) & resume_evidence_ids:
         return None
-    if resume_text_lower and any(word in resume_text_lower for word in long_words(sentence)):
+    if is_backed_by(sentence, resume_stems):
         return None
 
     return GuardrailClaim(

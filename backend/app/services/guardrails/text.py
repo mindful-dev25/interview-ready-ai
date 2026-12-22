@@ -55,7 +55,9 @@ EXAMPLE_TRIGGERS = [
 ASSERTION_TERMS = [
     "led",
     "built",
+    "rebuilt",
     "designed",
+    "redesigned",
     "developed",
     "owned",
     "implemented",
@@ -67,10 +69,25 @@ ASSERTION_TERMS = [
     "created",
 ]
 
-_CITATION_RE = re.compile(r"\[([^\]]+)\]")
+# Words that say nothing about what a claim is about. Shorter words are left out by length.
+_COMMON_WORDS = frozenset(
+    "about after also been before both could does doing each from have having into just made make many more most "
+    "much only other over some such than that their them then there these they this those through used using very "
+    "well were what when where which while will with within work worked working would your".split()
+)
+_MIN_DISTINCTIVE_WORD_LENGTH = 4
+# Long enough to tell words apart, short enough that "supported" matches "supporting".
+_STEM_LENGTH = 5
+
+# Only evidence ids, as in ``[evidence-1a2b]`` or ``[evidence-1a2b, evidence-3c4d]``: other bracketed text, such
+# as "[React, Vue]", is part of the answer. The frontend's EVIDENCE_ID in lib/answers.ts follows the same shape.
+_EVIDENCE_ID = r"evidence[-_]\w+"
+_CITATION_RE = re.compile(rf"\[\s*({_EVIDENCE_ID}(?:\s*[,;]\s*{_EVIDENCE_ID})*)\s*\]", re.IGNORECASE)
+_SPACE_BEFORE_CITATION_RE = re.compile(rf"[ \t]*{_CITATION_RE.pattern}", re.IGNORECASE)
+_ASSERTION_RE = re.compile(rf"\b({'|'.join(ASSERTION_TERMS)})\b")
 _PERSONAL_REFERENCE_RE = re.compile(r"\b(i|my|we|our|me)\b")
 _SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])\s+")
-_LONG_WORD_RE = re.compile(r"\b\w{4,}\b")
+_WORD_RE = re.compile(r"\w+")
 
 
 def split_sentences(text: str) -> list[str]:
@@ -89,7 +106,8 @@ def extract_evidence_ids(text: str) -> list[str]:
 
 
 def strip_citations(text: str) -> str:
-    return _CITATION_RE.sub("", text)
+    """Drop the citations, each with the space before it, and leave the rest of the text exactly as it is."""
+    return _SPACE_BEFORE_CITATION_RE.sub("", text)
 
 
 def has_citation(text: str) -> bool:
@@ -101,9 +119,30 @@ def has_personal_reference(text: str) -> bool:
 
 
 def has_assertion(text: str) -> bool:
-    lower = text.lower()
-    return any(term in lower for term in ASSERTION_TERMS)
+    return bool(_ASSERTION_RE.search(text.lower()))
 
 
-def long_words(text: str) -> list[str]:
-    return _LONG_WORD_RE.findall(text.lower())
+def word_stems(text: str) -> set[str]:
+    return {_stem(word) for word in _WORD_RE.findall(text.lower())}
+
+
+def is_backed_by(claim: str, known_stems: set[str]) -> bool:
+    """Whether a text with these word stems mentions what the claim is about.
+
+    At least half of the claim's distinctive words have to appear, and all of its numbers, since a
+    made-up figure in an otherwise true sentence is the easiest invention to miss.
+    """
+    words = set(_WORD_RE.findall(strip_citations(claim).lower()))
+    numbers = {word for word in words if word[0].isdigit()}
+    distinctive = {
+        _stem(word)
+        for word in words - numbers - _COMMON_WORDS - set(ASSERTION_TERMS)
+        if len(word) >= _MIN_DISTINCTIVE_WORD_LENGTH
+    }
+    if not numbers <= known_stems:
+        return False
+    return bool(distinctive) and 2 * len(distinctive & known_stems) >= len(distinctive)
+
+
+def _stem(word: str) -> str:
+    return word if word[0].isdigit() else word[:_STEM_LENGTH]

@@ -1,8 +1,10 @@
 import asyncio
 
+import pytest
 from fakes import FakeLLM
 
 from app.services.guardrails import GuardrailService
+from app.services.guardrails.text import extract_evidence_ids, has_assertion, strip_citations
 
 UNCITED_CLAIM = "I led a team that built a new billing platform for our enterprise customers."
 RESUME_EVIDENCE = [{"id": "evidence-1", "source_type": "resume", "quote": "Built the API gateway."}]
@@ -67,8 +69,59 @@ def test_resume_check_is_skipped_when_no_resume_was_provided():
 
 
 def test_citation_lists_in_one_bracket_are_split_into_ids():
-    from app.services.guardrails.text import extract_evidence_ids
-
     text = "I cut costs [evidence-a]. I tracked quality [evidence-b, evidence-c; evidence-a]."
 
     assert extract_evidence_ids(text) == ["evidence-a", "evidence-b", "evidence-c"]
+
+
+RESUME = "Support agent. Worked with customers for 5 years. Managed a team of 4 and built the returns process."
+JOB_EVIDENCE = [{"id": "evidence-job", "source_type": "job_description", "quote": "Lead a team."}]
+
+
+def resume_claims(answer: str) -> list[str]:
+    """The sentences flagged as not supported by RESUME, for an answer that cites the job posting."""
+    result = review(
+        GuardrailService(llm_client=FakeLLM()),
+        answer,
+        evidence=JOB_EVIDENCE,
+        resume_text=RESUME,
+        suggest_rewrite=False,
+    )
+    return [c.claim for c in result["truthfulness_result"].claims if "resume evidence" in c.explanation]
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        # Shares only everyday words ("with", "team") with the resume.
+        "I built rockets for NASA with a team of astronauts [evidence-job].",
+        # True except for the number.
+        "I managed a team of 40 support agents [evidence-job].",
+    ],
+)
+def test_an_invented_claim_is_flagged_although_it_cites_the_job_posting(claim):
+    assert resume_claims(claim) == [claim]
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "I built the process for customer returns [evidence-job].",
+        "I managed a support team of 4 [evidence-job].",
+    ],
+)
+def test_a_claim_that_matches_the_resume_is_not_flagged(claim):
+    assert resume_claims(claim) == []
+
+
+def test_a_claim_verb_inside_another_word_is_not_a_claim():
+    assert has_assertion("I led the team.")
+    assert has_assertion("We rebuilt the site.")
+    assert not has_assertion("I called and scheduled customers.")
+
+
+def test_only_evidence_ids_count_as_citations():
+    text = "I use [React, Vue] and arr[0] on .NET [evidence-a][evidence-b, evidence-c]."
+
+    assert extract_evidence_ids(text) == ["evidence-a", "evidence-b", "evidence-c"]
+    assert strip_citations(text) == "I use [React, Vue] and arr[0] on .NET."
