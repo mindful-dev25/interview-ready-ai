@@ -136,9 +136,9 @@ class JobScraper:
     def _build_prompt(self, readable_text: str, url: str) -> str:
         return (
             "Extract a structured job description from the following text. "
-            "Return only valid JSON with the fields: title, company, location, responsibilities, "
+            "Return only valid JSON with the fields: title, company, responsibilities, "
             "required_skills, preferred_skills, keywords. "
-            "Use strings for title, company, and location. Use arrays for responsibilities, "
+            "Use strings for title and company. Use arrays for responsibilities, "
             "required_skills, preferred_skills, and keywords. "
             "If a field is missing, return an empty string or empty array. Do not include any markdown or commentary.\n\n"
             f"Job posting text:\n{truncate_for_prompt(readable_text)}\n\n"
@@ -149,7 +149,6 @@ class JobScraper:
         return {
             "title": coerce_text(parsed.get("title")),
             "company": coerce_text(parsed.get("company")),
-            "location": coerce_text(parsed.get("location")),
             "responsibilities": coerce_str_list(parsed.get("responsibilities")),
             "required_skills": coerce_str_list(parsed.get("required_skills")),
             "preferred_skills": coerce_str_list(parsed.get("preferred_skills")),
@@ -162,7 +161,6 @@ class JobScraper:
         return {
             "title": "",
             "company": "",
-            "location": "",
             "responsibilities": [],
             "required_skills": [],
             "preferred_skills": [],

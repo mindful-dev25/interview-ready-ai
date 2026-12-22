@@ -39,8 +39,6 @@ Evidence:
 
 Output format:
 - Draft Answer: [the answer]
-- Rationale: [one sentence]
-- Confidence: [0.0 to 1.0]
 - Evidence Used: [comma-separated evidence IDs, or "none"]
 """
 

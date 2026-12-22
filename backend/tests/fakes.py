@@ -48,7 +48,6 @@ class FakeScraper:
         return {
             "title": "Software Engineer",
             "company": "Example Corp",
-            "location": "Remote",
             "responsibilities": ["Build and maintain APIs."],
             "required_skills": ["Python"],
             "preferred_skills": [],

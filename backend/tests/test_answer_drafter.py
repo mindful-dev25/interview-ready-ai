@@ -1,5 +1,6 @@
 import asyncio
 
+import pytest
 from fakes import FakeLLM
 
 from app.schemas import InterviewQuestion
@@ -10,8 +11,6 @@ from app.storage.vector_store import VectorStore
 
 REPLY = (
     "- Draft Answer: I built Python APIs for the billing team [{evidence_id}].\n"
-    "- Rationale: Shows direct experience.\n"
-    "- Confidence: 0.8\n"
     "- Evidence Used: none"
 )
 
@@ -82,3 +81,17 @@ def test_failed_draft_yields_empty_answer_instead_of_raising(tmp_path):
     answers = asyncio.run(drafter.draft_answers("session", questions(2)))
 
     assert [answer.draft_answer for answer in answers] == ["", ""]
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ("- Draft Answer: One.\nTwo.\n- Evidence Used: evidence-a, [evidence-b]", ("One. Two.", ["evidence-a", "evidence-b"])),
+        ("**Draft Answer:** One.\n**Evidence Used:** none", ("One.", ["none"])),
+        ("Just an answer.", ("Just an answer.", [])),
+    ],
+)
+def test_the_draft_and_evidence_are_read_from_the_reply(tmp_path, reply, expected):
+    drafter = AnswerDrafter(rag_service=rag_for(tmp_path), llm_client=FakeLLM())
+
+    assert drafter._parse_response(reply) == expected

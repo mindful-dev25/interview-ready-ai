@@ -8,8 +8,7 @@ _SYSTEM_PROMPT = (
     "You are a company research assistant. Extract only factual information from the provided text. "
     "Do not add external knowledge or assumptions. Return valid JSON only."
 )
-_TEXT_FIELDS = ("website", "summary")
-_LIST_FIELDS = ("products", "values", "recent_highlights", "interview_signals", "evidence")
+_LIST_FIELDS = ("values", "recent_highlights")
 
 
 class CompanyResearchService:
@@ -37,7 +36,7 @@ class CompanyResearchService:
 
         return {
             "company_name": coerce_text(parsed.get("company_name")) or company_name,
-            **{field: coerce_text(parsed.get(field)) for field in _TEXT_FIELDS},
+            "summary": coerce_text(parsed.get("summary")),
             **{field: coerce_str_list(parsed.get(field)) for field in _LIST_FIELDS},
         }
 
@@ -45,10 +44,8 @@ class CompanyResearchService:
         subject = f"'{company_name}'" if company_name else "the hiring company (name it in company_name)"
         return (
             f"Extract company research for {subject} from the following job posting text. "
-            "Return only valid JSON with the fields: company_name, website, summary, products, values, "
-            "recent_highlights, interview_signals, evidence. "
-            "Use strings for company_name, website, summary. Use arrays for products, values, "
-            "recent_highlights, interview_signals, evidence. "
+            "Return only valid JSON with the fields: company_name, summary, values, recent_highlights. "
+            "Use strings for company_name and summary. Use arrays for values and recent_highlights. "
             "Only include information explicitly mentioned in the text. "
             "If a field is not mentioned, return an empty string or empty array. "
             "Do not invent facts or make assumptions. Mark uncertain information with '(uncertain)'.\n\n"
@@ -58,6 +55,6 @@ class CompanyResearchService:
     def _empty_research(self, company_name: str) -> dict[str, Any]:
         return {
             "company_name": company_name,
-            **{field: "" for field in _TEXT_FIELDS},
+            "summary": "",
             **{field: [] for field in _LIST_FIELDS},
         }

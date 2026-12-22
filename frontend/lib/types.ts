@@ -41,9 +41,6 @@ export type EvidenceItem = {
 export type InterviewQuestion = {
   id: string;
   question: string;
-  category?: string | null;
-  difficulty?: string | null;
-  rationale?: string | null;
 };
 
 export type GuardrailClaim = {

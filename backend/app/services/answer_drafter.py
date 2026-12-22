@@ -27,8 +27,6 @@ _SYSTEM_PROMPT = (
 
 # Labels of the line-based reply format requested by ANSWER_DRAFT_PROMPT.
 _DRAFT_LABEL = "draft answer:"
-_RATIONALE_LABEL = "rationale:"
-_CONFIDENCE_LABEL = "confidence:"
 _EVIDENCE_LABEL = "evidence used:"
 
 
@@ -89,12 +87,12 @@ class AnswerDrafter:
             response = await self.llm.generate(
                 prompt=prompt, system_prompt=_SYSTEM_PROMPT, effort=DRAFTING_EFFORT
             )
-            parsed = self._parse_response(response)
+            draft_answer, listed_ids = self._parse_response(response)
         except Exception:
             logger.warning("Drafting failed for question %s.", question.id, exc_info=True)
-            parsed = {"draft_answer": ""}
+            draft_answer, listed_ids = "", []
 
-        answer = self._build_answer(question, evidence, parsed)
+        answer = self._build_answer(question, evidence, draft_answer, listed_ids)
         await self._apply_guardrails(answer, evidence, resume_text)
         return answer
 
@@ -111,10 +109,11 @@ class AnswerDrafter:
         except Exception:
             logger.warning("Guardrail review failed for answer %s.", answer.id, exc_info=True)
 
-    def _parse_response(self, response: str) -> dict[str, Any]:
-        """Parse the labelled-line reply; fall back to the whole reply as the draft."""
-        parsed: dict[str, Any] = {}
-        current_key: str | None = None
+    def _parse_response(self, response: str) -> tuple[str, list[str]]:
+        """The draft and the evidence ids listed as used; a reply without labels is all draft."""
+        draft_lines: list[str] = []
+        evidence_ids: list[str] = []
+        in_draft = False
 
         for raw_line in response.strip().split("\n"):
             line = raw_line.strip()
@@ -122,39 +121,26 @@ class AnswerDrafter:
             value = line.split(":", 1)[1].strip().strip("*").strip() if ":" in line else ""
 
             if label_line.startswith(_DRAFT_LABEL):
-                current_key = "draft_answer"
-                parsed[current_key] = value
-            elif label_line.startswith(_RATIONALE_LABEL):
-                current_key = "rationale"
-                parsed[current_key] = value
-            elif label_line.startswith(_CONFIDENCE_LABEL):
-                current_key = None
-                try:
-                    parsed["confidence"] = float(value)
-                except ValueError:
-                    pass
+                in_draft = True
+                draft_lines = [value]
             elif label_line.startswith(_EVIDENCE_LABEL):
-                current_key = None
-                parsed["evidence_used"] = [
-                    evidence_id.strip().strip("[]") for evidence_id in value.split(",") if evidence_id.strip()
-                ]
-            elif current_key and line:
-                parsed[current_key] = f"{parsed.get(current_key, '')} {line}".strip()
+                in_draft = False
+                evidence_ids = [item.strip().strip("[]") for item in value.split(",") if item.strip()]
+            elif in_draft:
+                draft_lines.append(line)
 
-        if not parsed.get("draft_answer"):
-            parsed["draft_answer"] = response.strip()
-
-        return parsed
+        draft = " ".join(line for line in draft_lines if line)
+        return draft or response.strip(), evidence_ids
 
     def _build_answer(
         self,
         question: InterviewQuestion,
         evidence: list[dict[str, Any]],
-        parsed: dict[str, Any],
+        draft_answer: str,
+        listed_ids: list[str],
     ) -> InterviewAnswer:
-        draft_answer = parsed.get("draft_answer", "")
         # Count evidence the model listed as used and evidence it cited inline as [id].
-        used_ids = set(parsed.get("evidence_used", [])) | set(extract_evidence_ids(draft_answer))
+        used_ids = set(listed_ids) | set(extract_evidence_ids(draft_answer))
 
         answer_id = "a" + question.id[1:] if question.id.startswith("q") else f"a_{question.id}"
         return InterviewAnswer(

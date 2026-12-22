@@ -13,7 +13,6 @@ JOB_JSON = json.dumps(
     {
         "title": "Software Engineer",
         "company": "Example Corp",
-        "location": "Remote",
         "responsibilities": ["Build and maintain APIs."],
         "required_skills": ["Python", "APIs"],
         "preferred_skills": ["RAG", "AI"],
@@ -130,7 +129,6 @@ def test_parse_text_returns_normalized_job_description():
 
     assert result["title"] == "Software Engineer"
     assert result["company"] == "Example Corp"
-    assert result["location"] == "Remote"
     assert "Build and maintain APIs." in result["responsibilities"]
     assert result["warning"] is None
     assert "\n" not in result["raw_text"]

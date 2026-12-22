@@ -137,7 +137,6 @@ class JobRequirements(BaseModel):
     source_url: str
     title: str | None = None
     company: str | None = None
-    location: str | None = None
     employment_type: str | None = None
     seniority: str | None = None
     summary: str | None = None
@@ -150,22 +149,14 @@ class JobRequirements(BaseModel):
 
 class CompanyResearch(BaseModel):
     company_name: str | None = None
-    website: HttpUrl | None = None
     summary: str | None = None
-    products: list[str] = Field(default_factory=list)
     values: list[str] = Field(default_factory=list)
     recent_highlights: list[str] = Field(default_factory=list)
-    interview_signals: list[str] = Field(default_factory=list)
-    evidence: list[EvidenceItem] = Field(default_factory=list)
 
 
 class InterviewQuestion(BaseModel):
     id: str
     question: str
-    category: str | None = None
-    difficulty: str | None = None
-    rationale: str | None = None
-    related_requirements: list[str] = Field(default_factory=list)
 
 
 class GuardrailClaim(BaseModel):

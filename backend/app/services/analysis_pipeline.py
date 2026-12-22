@@ -23,7 +23,7 @@ from app.services.job_scraper import MIN_JOB_TEXT_WORDS, JobScraper
 from app.services.question_generator import QuestionGenerator
 from app.services.rag import RAGService
 from app.services.resume_parser import ResumeParser
-from app.services.urls import normalize_job_url, safe_url
+from app.services.urls import normalize_job_url
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +126,6 @@ class AnalysisPipeline:
             source_url=job_url,
             title=job_data.get("title") or None,
             company=job_data.get("company") or None,
-            location=job_data.get("location") or None,
             responsibilities=job_data.get("responsibilities", []),
             required_skills=job_data.get("required_skills", []),
             preferred_skills=job_data.get("preferred_skills", []),
@@ -158,12 +157,9 @@ class AnalysisPipeline:
             research_data = await self.company_research_service.research(None, job_text)
             return CompanyResearch(
                 company_name=research_data.get("company_name") or None,
-                website=safe_url(research_data.get("website", "")),
                 summary=research_data.get("summary") or None,
-                products=research_data.get("products", []),
                 values=research_data.get("values", []),
                 recent_highlights=research_data.get("recent_highlights", []),
-                interview_signals=research_data.get("interview_signals", []),
             )
         except Exception:
             logger.warning("Company research failed.", exc_info=True)

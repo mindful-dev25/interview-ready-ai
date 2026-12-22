@@ -2,7 +2,7 @@ import json
 from typing import Any
 
 from app.core.llm import QUESTION_EFFORT, LLMClient
-from app.core.llm_json import coerce_str_list, coerce_text, parse_json_response
+from app.core.llm_json import parse_json_response
 from app.schemas import InterviewQuestion
 
 QUESTION_COUNT = 7
@@ -42,12 +42,11 @@ class QuestionGenerator:
         return (
             f"Generate exactly {QUESTION_COUNT} tailored interview questions based on the provided resume, "
             "job requirements, company research, and skill gaps. "
-            "Return only valid JSON as an array of objects, each with fields: id, question, category, "
-            "difficulty, rationale, related_requirements. "
-            "Categories: behavioral, technical, project_deep_dive, role_specific, company_motivation, weakness_gap_handling. "
-            "Difficulty: easy, medium, hard. "
-            "Each question must be tailored to the candidate's resume strengths and job requirements. "
-            "Include related_requirements as an array of strings from the job posting. "
+            f"Return only valid JSON: an array of {QUESTION_COUNT} strings, each the full text of one question. "
+            "Cover a mix of behavioral, technical, project deep dive, role-specific, company motivation and "
+            "weakness or gap handling questions, from easy to hard. "
+            "Write each one as the interviewer would say it, with no number, category or difficulty label in front. "
+            "Each question must be tailored to the candidate's resume strengths and to a requirement in the job posting. "
             "Do not include generic questions; make them specific.\n\n"
             f"Resume Data: {json.dumps(resume_data)}\n\n"
             f"Job Requirements: {json.dumps(job_requirements)}\n\n"
@@ -56,25 +55,10 @@ class QuestionGenerator:
         )
 
     def _normalize_questions(self, parsed: list[Any]) -> list[InterviewQuestion]:
-        questions: list[InterviewQuestion] = []
-        for i, item in enumerate(parsed):
-            if not isinstance(item, dict):
-                continue
-            text = coerce_text(item.get("question"))
-            if not text:
-                continue
-            questions.append(
-                InterviewQuestion(
-                    id=coerce_text(item.get("id")) or f"q{i + 1}",
-                    question=text,
-                    category=coerce_text(item.get("category")),
-                    difficulty=coerce_text(item.get("difficulty")),
-                    rationale=coerce_text(item.get("rationale")),
-                    related_requirements=coerce_str_list(item.get("related_requirements")),
-                )
-            )
-
-        if len(questions) < MIN_VALID_QUESTIONS:
+        texts = [item.strip() for item in parsed if isinstance(item, str) and item.strip()]
+        if len(texts) < MIN_VALID_QUESTIONS:
             raise ValueError(f"Generated fewer than {MIN_VALID_QUESTIONS} valid questions.")
-
-        return questions[:QUESTION_COUNT]
+        return [
+            InterviewQuestion(id=f"q{number}", question=text)
+            for number, text in enumerate(texts[:QUESTION_COUNT], start=1)
+        ]
