@@ -3,11 +3,12 @@
 import asyncio
 
 from fastapi.testclient import TestClient
-from fakes import EXPECTED_ANSWER_COUNT, JOB_PAGE_TEXT, RESUME_TEXT
+from fakes import EXPECTED_ANSWER_COUNT, JOB_PAGE_TEXT, RESUME_TEXT, FakeLLM
 
-from app.api.dependencies import get_llm_client
+from app.api.dependencies import get_answer_reviser, get_llm_client
 from app.core.llm import LLMClient
 from app.main import app
+from app.services.answer_reviser import AnswerReviser
 from app.services.job_scraper import JobFetchError
 
 
@@ -69,9 +70,9 @@ def test_analysis_is_refused_when_the_llm_has_no_api_key(client, monkeypatch):
     assert "ANTHROPIC_API_KEY" in response.json()["detail"]
 
 
-def review(client: TestClient, session_id: str, answer_id: str, action: str = "approve") -> dict:
+def review(client: TestClient, session_id: str, answer_id: str, action: str = "approve", **fields) -> dict:
     response = client.post(
-        "/api/review", json={"session_id": session_id, "answer_id": answer_id, "action": action}
+        "/api/review", json={"session_id": session_id, "answer_id": answer_id, "action": action, **fields}
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -125,6 +126,34 @@ def test_review_returns_the_session_status(client):
     stored = client.get(f"/api/analysis/{data['session_id']}").json()
     assert stored["status"] == "complete"
     assert {answer["human_status"] for answer in stored["answers"]} == {"approved"}
+
+
+def test_approving_an_edited_answer_keeps_the_edit(client):
+    session_id = start_analysis(client)["session_id"]
+    review(client, session_id, "a1", action="edit", edited_answer="My own words.")
+
+    approved = review(client, session_id, "a1")
+
+    assert approved["human_status"] == "approved"
+    assert approved["answer"]["final_answer"] == "My own words."
+
+
+def test_revising_an_edited_answer_starts_from_the_edit(client, monkeypatch):
+    llm = FakeLLM("A revised answer.")
+    monkeypatch.setitem(app.dependency_overrides, get_answer_reviser, lambda: AnswerReviser(llm_client=llm))
+    data = start_analysis(client)
+    session_id = data["session_id"]
+    review(client, session_id, "a1", action="edit", edited_answer="My own words.")
+
+    revised = client.post(
+        "/api/revision", json={"session_id": session_id, "answer_id": "a1", "reviewer_notes": "Shorter."}
+    ).json()
+
+    assert "Current answer:\nMy own words." in llm.prompts[0]
+    assert data["answers"][0]["draft_answer"] not in llm.prompts[0]
+    # Approving the revision accepts the new draft, not the edit it replaced.
+    assert revised["answer"]["draft_answer"] == "A revised answer."
+    assert review(client, session_id, "a1")["answer"]["final_answer"] == "A revised answer."
 
 
 def test_revision_keeps_reviews_made_while_the_llm_was_running(client, reviser):

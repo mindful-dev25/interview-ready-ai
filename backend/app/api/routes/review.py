@@ -31,8 +31,9 @@ async def review_answer(
     answer = find_answer_or_404(session, request.answer_id)
 
     if request.action == ReviewAction.approve:
+        # Approving keeps the answer as shown, so an earlier edit is not replaced by the draft.
+        answer.final_answer = answer.current_text
         answer.human_status = HumanReviewStatus.approved
-        answer.final_answer = answer.draft_answer
         message = "Answer approved."
     elif request.action == ReviewAction.edit:
         if not request.edited_answer:

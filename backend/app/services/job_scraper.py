@@ -4,12 +4,12 @@ import re
 from typing import Any
 
 import httpx
-from bs4 import BeautifulSoup, Comment
 
 from app.core.llm import EXTRACTION_EFFORT, LLMClient, LLMGenerationError
 from app.core.llm_json import coerce_str_list, coerce_text, parse_json_response
 from app.core.prompts import truncate_for_prompt
 from app.core.public_http import NonPublicAddressError, PublicOnlyTransport
+from app.services.page_text import extract_readable_text
 
 logger = logging.getLogger(__name__)
 
@@ -20,9 +20,6 @@ MIN_JOB_TEXT_WORDS = 20
 MAX_PAGE_BYTES = 5 * 1024 * 1024
 MAX_FETCH_SECONDS = 45.0
 
-_NOISE_TAGS = ["script", "style", "noscript", "header", "footer", "nav", "form", "iframe", "svg"]
-_NOISE_ATTRIBUTES = ["class", "id", "role", "aria-label"]
-_NOISE_PATTERN = re.compile(r"(nav|footer|header|banner|advert|promo|cookie|popup|modal)", re.I)
 _WHITESPACE = re.compile(r"\s+")
 
 _USER_AGENT = (
@@ -70,7 +67,7 @@ class JobScraper:
             logger.warning("Job posting fetch failed for %s: %s", url, exc)
             raise JobFetchError(f"{exc} {_PASTE_INSTEAD}") from exc
 
-        text = self._extract_readable_text(html)
+        text = extract_readable_text(html)
         if len(text.split()) < MIN_JOB_TEXT_WORDS:
             logger.warning("Job page %s had too little readable text.", url)
             raise JobFetchError(
@@ -133,23 +130,6 @@ class JobScraper:
                 if len(body) > MAX_PAGE_BYTES:
                     raise JobFetchError("The job page is too large to read.")
             return body.decode(response.encoding or "utf-8", errors="replace")
-
-    def _extract_readable_text(self, html: str) -> str:
-        soup = BeautifulSoup(html, "html.parser")
-
-        for element in soup.find_all(_NOISE_TAGS):
-            element.decompose()
-
-        for attribute in _NOISE_ATTRIBUTES:
-            for element in soup.find_all(attrs={attribute: _NOISE_PATTERN}):
-                element.decompose()
-
-        for comment in soup.find_all(string=lambda text: isinstance(text, Comment)):
-            comment.extract()
-
-        body = soup.body or soup
-        visible_text = body.get_text(separator=" ", strip=True)
-        return _WHITESPACE.sub(" ", visible_text).strip()
 
     def _build_prompt(self, readable_text: str, url: str) -> str:
         return (

@@ -44,19 +44,6 @@ def scraper_with_response(response: httpx.Response) -> JobScraper:
     return JobScraper(llm_client=FakeLLM(), transport=httpx.MockTransport(lambda request: response))
 
 
-def test_extract_readable_text_filters_markup():
-    html = """
-    <html>
-      <head><script>console.log('x')</script></head>
-      <body><header>Should remove</header><div>Job title: Software Engineer</div></body>
-    </html>
-    """
-    text = JobScraper(llm_client=FakeLLM())._extract_readable_text(html)
-
-    assert "Job title: Software Engineer" in text
-    assert "Should remove" not in text
-
-
 def test_fetch_text_returns_the_readable_text_of_the_page():
     text = asyncio.run(scraper_with_page().fetch_text("http://example.com/careers/software-engineer"))
 

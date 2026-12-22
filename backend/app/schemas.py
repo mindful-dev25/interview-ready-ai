@@ -182,6 +182,11 @@ class InterviewAnswer(BaseModel):
     suggested_safe_rewrite: str | None = None
     reviewer_notes: list[str] = Field(default_factory=list)
 
+    @property
+    def current_text(self) -> str:
+        """The answer as the user sees it: their final text if there is one, otherwise the AI draft."""
+        return self.final_answer if self.final_answer and self.final_answer.strip() else self.draft_answer
+
 
 class FinalReportResponse(BaseModel):
     session_id: str

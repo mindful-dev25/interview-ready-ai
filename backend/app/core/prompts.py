@@ -50,7 +50,7 @@ You are an expert interview coach. Rewrite the interview answer below based on t
 Question: {question}
 
 Current answer:
-{draft_answer}
+{current_answer}
 
 Reviewer feedback:
 {reviewer_notes}

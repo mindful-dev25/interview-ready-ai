@@ -17,7 +17,7 @@ def _reviewed_answers(session: SessionState) -> list[InterviewAnswer]:
 
 def _report_inputs(answers: list[InterviewAnswer]) -> list[tuple[str, str]]:
     """What a report is built from: each reviewed answer's id and final text."""
-    return [(answer.id, answer.final_answer or answer.draft_answer) for answer in answers]
+    return [(answer.id, answer.current_text) for answer in answers]
 
 
 @router.get("/report/{session_id}", response_model=FinalReportResponse)

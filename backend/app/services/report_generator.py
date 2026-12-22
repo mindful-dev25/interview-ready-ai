@@ -122,7 +122,7 @@ class ReportGenerator:
             "approved_answers": [
                 {
                     "question": answer.question.question,
-                    "final_answer": answer.final_answer or answer.draft_answer,
+                    "final_answer": answer.current_text,
                     "evidence": [
                         {
                             "id": item.id,
