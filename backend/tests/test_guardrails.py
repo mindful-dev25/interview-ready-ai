@@ -4,7 +4,12 @@ import pytest
 from fakes import FakeLLM
 
 from app.services.guardrails import GuardrailService
-from app.services.guardrails.text import extract_evidence_ids, has_assertion, strip_citations
+from app.services.guardrails.text import (
+    extract_evidence_ids,
+    has_assertion,
+    split_sentences,
+    strip_citations,
+)
 
 UNCITED_CLAIM = "I led a team that built a new billing platform for our enterprise customers."
 RESUME_EVIDENCE = [{"id": "evidence-1", "source_type": "resume", "quote": "Built the API gateway."}]
@@ -125,3 +130,28 @@ def test_only_evidence_ids_count_as_citations():
 
     assert extract_evidence_ids(text) == ["evidence-a", "evidence-b", "evidence-c"]
     assert strip_citations(text) == "I use [React, Vue] and arr[0] on .NET."
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("I built it [evidence-a]. It works.", ["I built it [evidence-a].", "It works."]),
+        ("I built it. [evidence-a] It works.", ["I built it. [evidence-a]", "It works."]),
+        ("I built it.[evidence-a] It works.", ["I built it.[evidence-a]", "It works."]),
+        ("Did it work? [evidence-a][evidence-b]. Yes!", ["Did it work? [evidence-a][evidence-b].", "Yes!"]),
+        ("I built it.\n\n[evidence-a] It works.", ["I built it.", "[evidence-a] It works."]),
+        ("I used .NET 8.0 and Node.js... It works", ["I used .NET 8.0 and Node.js...", "It works"]),
+        ("I built it. [React, Vue] helped.", ["I built it.", "[React, Vue] helped."]),
+        ("  ", []),
+    ],
+)
+def test_a_citation_after_the_full_stop_stays_with_its_sentence(text, expected):
+    assert split_sentences(text) == expected
+
+
+def test_a_citation_after_the_full_stop_does_not_cover_the_next_sentence():
+    answer = "During the migration I built the API gateway. [evidence-1] I managed 40 astronauts."
+
+    result = review(GuardrailService(llm_client=FakeLLM()), answer, evidence=RESUME_EVIDENCE, suggest_rewrite=False)
+
+    assert result["citation_result"].missing_citation_claims == ["I managed 40 astronauts."]

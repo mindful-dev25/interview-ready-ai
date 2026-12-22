@@ -86,13 +86,16 @@ _CITATION_RE = re.compile(rf"\[\s*({_EVIDENCE_ID}(?:\s*[,;]\s*{_EVIDENCE_ID})*)\
 _SPACE_BEFORE_CITATION_RE = re.compile(rf"[ \t]*{_CITATION_RE.pattern}", re.IGNORECASE)
 _ASSERTION_RE = re.compile(rf"\b({'|'.join(ASSERTION_TERMS)})\b")
 _PERSONAL_REFERENCE_RE = re.compile(r"\b(i|my|we|our|me)\b")
-_SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])\s+")
+# A citation right after the full stop, as in "I built it. [evidence-1a2b]", belongs to the sentence before it.
+_SENTENCE_END_RE = re.compile(rf"[.!?](?:[ \t]*{_CITATION_RE.pattern})*[.!?]*(?=\s|$)", re.IGNORECASE)
 _WORD_RE = re.compile(r"\w+")
 
 
 def split_sentences(text: str) -> list[str]:
-    sentences = _SENTENCE_BOUNDARY_RE.split(text.strip())
-    return [sentence.strip() for sentence in sentences if sentence.strip()]
+    """Split into sentences, each with the citations that follow it."""
+    ends = [match.end() for match in _SENTENCE_END_RE.finditer(text)]
+    sentences = (text[start:end].strip() for start, end in zip([0, *ends], [*ends, len(text)]))
+    return [sentence for sentence in sentences if sentence]
 
 
 def extract_evidence_ids(text: str) -> list[str]:
