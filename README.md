@@ -45,7 +45,7 @@ When a guest has used all of today's analyses, **Analyze** is disabled, and the 
 
 In the **Resume** card, do one of these:
 
-- Click **Upload resume (PDF or text)** and pick your resume. PDFs up to 5 MB, plain text (`.txt`) and Markdown (`.md`) files work. The file name appears next to the button, and the text read from the file appears in the box below, so you can check it and fix anything that came out wrong.
+- Click **Upload resume (PDF or text)** and pick your resume. PDFs up to 5 MB, plain text (`.txt`) and Markdown (`.md`) files work. The file name appears next to the button, and the text read from the file appears in the box below, so you can check it and fix anything that came out wrong. The resume and the job description can each be up to 50,000 characters; the page says so if one is too long.
 - Or paste your resume text straight into the **Or paste the resume text** box.
 
 Scanned PDFs, which are images with no text in them, can't be read: the card says so, and you can paste the text instead. The resume is optional, but without it the answers can't draw on your experience.

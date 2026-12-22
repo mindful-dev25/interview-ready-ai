@@ -5,6 +5,7 @@ import httpx
 import pytest
 from fakes import FakeLLM
 
+from app.core.limits import MAX_JOB_TEXT_CHARS
 from app.services import job_scraper
 from app.services.job_scraper import JobFetchError, JobScraper
 
@@ -49,6 +50,15 @@ def test_fetch_text_returns_the_readable_text_of_the_page():
 
     assert text.startswith("Software Engineer Join our team")
     assert "<p>" not in text
+
+
+def test_fetch_text_cuts_a_very_long_page():
+    page = JOB_HTML.replace("</body>", "<p>" + "More text. " * MAX_JOB_TEXT_CHARS + "</p></body>")
+
+    text = asyncio.run(scraper_with_page(page).fetch_text("http://example.com/careers/software-engineer"))
+
+    assert text.startswith("Software Engineer Join our team")
+    assert len(text) == MAX_JOB_TEXT_CHARS
 
 
 def test_fetch_text_stops_when_the_site_refuses_automated_access():

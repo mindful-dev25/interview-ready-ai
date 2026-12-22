@@ -9,9 +9,12 @@ from typing import Any
 from pypdf import PageObject, PdfReader
 from pypdf.generic import ContentStream, FloatObject, NameObject
 
+from app.core.limits import MAX_RESUME_CHARS
+
 logger = logging.getLogger(__name__)
 
 MAX_RESUME_PDF_BYTES = 5 * 1024 * 1024
+MAX_RESUME_PDF_PAGES = 30
 _PDF_SIGNATURE = b"%PDF-"
 # Some writers put a few bytes before the signature; readers accept it within the first kilobyte.
 _SIGNATURE_SEARCH_BYTES = 1024
@@ -47,6 +50,10 @@ def extract_resume_pdf_text(content: bytes) -> ResumePdfText:
             raise ResumePdfError(
                 "This PDF is password-protected. Save an unprotected copy or paste the resume text instead."
             )
+        if len(reader.pages) > MAX_RESUME_PDF_PAGES:
+            raise ResumePdfError(
+                f"This PDF has more than {MAX_RESUME_PDF_PAGES} pages. Upload a shorter one or paste the resume text instead."
+            )
         pages = [_page_text(page, reader) for page in reader.pages]
     except ResumePdfError:
         raise
@@ -62,6 +69,11 @@ def extract_resume_pdf_text(content: bytes) -> ResumePdfText:
         raise ResumePdfError(
             "No text was found in this PDF. It may be a scanned image; paste the resume text instead."
         )
+    if len(text) > MAX_RESUME_CHARS:
+        raise ResumePdfError(
+            f"This PDF has more than {MAX_RESUME_CHARS:,} characters of text. "
+            "Upload a shorter one or paste the most relevant parts instead."
+        )
     return ResumePdfText(text=text, page_count=len(pages))
 
 
@@ -74,12 +86,17 @@ def tidy_resume_text(text: str) -> str:
 
 def _page_text(page: PageObject, reader: PdfReader) -> str:
     raw_content = page.get("/Contents")
-    if raw_content is not None:
+    if raw_content is None:
+        return page.extract_text() or ""
+    try:
         # "bytes" keeps text strings raw, as pypdf itself does, so the fonts' character maps still apply.
         content = ContentStream(raw_content.get_object(), reader, "bytes")
         content.operations = _merge_position_resets(content.operations)
         page[NameObject("/Contents")] = content
-    return page.extract_text() or ""
+        return page.extract_text() or ""
+    finally:
+        # The reader keeps every page, so drop the parsed content, which can take many megabytes.
+        page[NameObject("/Contents")] = raw_content
 
 
 def _merge_position_resets(operations: list[Operation]) -> list[Operation]:

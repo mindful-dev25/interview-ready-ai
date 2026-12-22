@@ -1,4 +1,6 @@
 import { Upload } from "lucide-react";
+import TextLimitNote from "@/components/TextLimitNote";
+import { MAX_RESUME_CHARS } from "@/lib/limits";
 
 type ResumeUploadProps = {
   resumeText: string;
@@ -66,6 +68,7 @@ export default function ResumeUpload({
         onChange={(event) => onTextChange(event.target.value)}
       />
 
+      <TextLimitNote text={resumeText} limit={MAX_RESUME_CHARS} />
       {fileError ? <p className="mt-2 text-sm text-red-700">{fileError}</p> : null}
     </section>
   );

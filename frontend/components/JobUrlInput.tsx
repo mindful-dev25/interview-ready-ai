@@ -1,4 +1,6 @@
 import { Link } from "lucide-react";
+import TextLimitNote from "@/components/TextLimitNote";
+import { MAX_JOB_TEXT_CHARS } from "@/lib/limits";
 
 type JobUrlInputProps = {
   jobUrl: string;
@@ -44,6 +46,7 @@ export default function JobUrlInput({ jobUrl, onJobUrlChange, jobText, onJobText
         value={jobText}
         onChange={(event) => onJobTextChange(event.target.value)}
       />
+      <TextLimitNote text={jobText} limit={MAX_JOB_TEXT_CHARS} />
     </section>
   );
 }

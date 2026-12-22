@@ -135,7 +135,7 @@ export function useInterviewSession({ onUsageChange }: Options = {}) {
     setRevisionLoading(true);
     setReviewError(null);
     try {
-      const result = await requestRevision(sessionId, answerId, revisionNotes);
+      const result = await requestRevision(sessionId, answerId, revisionNotes.trim());
       replaceAnswer(result.answer);
       if (result.session_status) {
         setAnalysisStatus(result.session_status);

@@ -5,6 +5,7 @@ from typing import Any
 
 import httpx
 
+from app.core.limits import MAX_JOB_TEXT_CHARS
 from app.core.llm import EXTRACTION_EFFORT, LLMClient, LLMGenerationError
 from app.core.llm_json import coerce_str_list, coerce_text, parse_json_response
 from app.core.prompts import truncate_for_prompt
@@ -73,7 +74,8 @@ class JobScraper:
             raise JobFetchError(
                 f"The job page had too little readable text (it may need a login or JavaScript). {_PASTE_INSTEAD}"
             )
-        return text
+        # A long page is cut rather than refused, since the user cannot shorten it.
+        return text[:MAX_JOB_TEXT_CHARS]
 
     async def parse_text(self, job_text: str, job_url: str = "") -> dict[str, Any]:
         """Structure job description text, whether read from the page or pasted by the user."""

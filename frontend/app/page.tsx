@@ -11,6 +11,7 @@ import JobUrlInput from "@/components/JobUrlInput";
 import ResumeUpload from "@/components/ResumeUpload";
 import { useInterviewSession } from "@/lib/hooks/useInterviewSession";
 import { useResumeInput } from "@/lib/hooks/useResumeInput";
+import { isTooLong, MAX_JOB_TEXT_CHARS, MAX_RESUME_CHARS } from "@/lib/limits";
 
 export default function Home() {
   const [jobUrl, setJobUrl] = useState("");
@@ -20,6 +21,7 @@ export default function Home() {
   // Each analysis, revision and new report may use part of a guest's daily allowance.
   const session = useInterviewSession({ onUsageChange: account.refresh });
   const usedUp = analysesUsedUp(account.status);
+  const inputTooLong = isTooLong(resume.resumeText, MAX_RESUME_CHARS) || isTooLong(jobText, MAX_JOB_TEXT_CHARS);
   const { revision, report, reviewCounts } = session;
 
   return (
@@ -50,8 +52,8 @@ export default function Home() {
               type="button"
               onClick={() => session.analyze(jobUrl, resume.resumeText, jobText)}
               // Also blocked while a resume file is still being read, so it is not left out of the analysis,
-              // and when a guest has no analyses left today.
-              disabled={session.loading || resume.isReadingFile || usedUp}
+              // when a text is over its limit (the card says so), and when a guest has no analyses left today.
+              disabled={session.loading || resume.isReadingFile || inputTooLong || usedUp}
               className="min-h-11 w-full rounded-md bg-primary px-8 text-sm font-medium text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               {session.loading ? "Analyzing..." : "Analyze"}

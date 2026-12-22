@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { extractResumeText } from "@/lib/api";
+import { MAX_RESUME_FILE_MB } from "@/lib/limits";
 
 const TEXT_TYPES = ["text/plain", "text/markdown"];
 const TEXT_EXTENSIONS = /\.(txt|md)$/i;
@@ -33,6 +34,12 @@ export function useResumeInput() {
     if (!isPdf(file) && !isTextFile(file)) {
       setResumeFileName(undefined);
       setFileError("Upload a PDF, plain text or markdown file.");
+      return;
+    }
+
+    if (file.size > MAX_RESUME_FILE_MB * 1024 * 1024) {
+      setResumeFileName(undefined);
+      setFileError(`The file is larger than ${MAX_RESUME_FILE_MB} MB. Upload a smaller one or paste the text instead.`);
       return;
     }
 

@@ -1,8 +1,19 @@
 from enum import Enum
 from datetime import datetime, timezone
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl, StringConstraints
+
+from app.core.limits import (
+    MAX_ANSWER_CHARS,
+    MAX_JOB_TEXT_CHARS,
+    MAX_JOB_URL_CHARS,
+    MAX_RESUME_CHARS,
+    MAX_REVIEWER_NOTES_CHARS,
+    MAX_SHORT_FIELD_CHARS,
+)
+
+ShortText = Annotated[str, StringConstraints(max_length=MAX_SHORT_FIELD_CHARS)]
 
 
 def utc_now() -> datetime:
@@ -72,14 +83,16 @@ class PasswordSignInRequest(BaseModel):
 
 
 class AnalyzeRequestMetadata(BaseModel):
-    user_id: str | None = None
-    target_role: str | None = None
-    target_company: str | None = None
-    notes: str | None = None
-    tags: list[str] = Field(default_factory=list)
+    user_id: ShortText | None = None
+    target_role: ShortText | None = None
+    target_company: ShortText | None = None
+    notes: str | None = Field(default=None, max_length=MAX_REVIEWER_NOTES_CHARS)
+    tags: list[ShortText] = Field(default_factory=list, max_length=50)
 
 
 class AnalyzeRequest(BaseModel):
+    """An analysis request as stored with its session. Requests are received as ``AnalysisRequest``."""
+
     job_url: str = ""
     # Job description pasted by the user. When present it is used instead of fetching job_url,
     # for sites that block automated access or need a login.
@@ -87,6 +100,18 @@ class AnalyzeRequest(BaseModel):
     resume_text: str | None = None
     resume_filename: str | None = None
     metadata: AnalyzeRequestMetadata = Field(default_factory=AnalyzeRequestMetadata)
+
+
+class AnalysisRequest(AnalyzeRequest):
+    """An analysis request as received, with size limits.
+
+    They are not on ``AnalyzeRequest``, so sessions saved before the limits existed still load.
+    """
+
+    job_url: str = Field(default="", max_length=MAX_JOB_URL_CHARS)
+    job_text: str | None = Field(default=None, max_length=MAX_JOB_TEXT_CHARS)
+    resume_text: str | None = Field(default=None, max_length=MAX_RESUME_CHARS)
+    resume_filename: ShortText | None = None
 
 
 class ResumeTextResponse(BaseModel):
@@ -226,11 +251,11 @@ class AnalyzeResponse(BaseModel):
 
 
 class ReviewActionRequest(BaseModel):
-    session_id: str
-    answer_id: str
+    session_id: ShortText
+    answer_id: ShortText
     action: ReviewAction
-    edited_answer: str | None = None
-    reviewer_notes: str | None = None
+    edited_answer: str | None = Field(default=None, max_length=MAX_ANSWER_CHARS)
+    reviewer_notes: str | None = Field(default=None, max_length=MAX_REVIEWER_NOTES_CHARS)
 
 
 class ReviewActionResponse(BaseModel):
@@ -244,9 +269,9 @@ class ReviewActionResponse(BaseModel):
 
 
 class RevisionRequest(BaseModel):
-    session_id: str
-    answer_id: str
-    reviewer_notes: str
+    session_id: ShortText
+    answer_id: ShortText
+    reviewer_notes: str = Field(max_length=MAX_REVIEWER_NOTES_CHARS)
 
 
 class RevisionResponse(BaseModel):
@@ -258,5 +283,4 @@ class RevisionResponse(BaseModel):
     session_status: AnalysisStatus | None = None
 
 
-AnalysisRequest = AnalyzeRequest
 AnalysisResponse = AnalyzeResponse

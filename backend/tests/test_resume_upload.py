@@ -1,21 +1,25 @@
 """Tests for uploading a PDF resume and getting its text back."""
 
+import time
 from io import BytesIO
 
+import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
 
+from app.core.limits import MAX_RESUME_CHARS
 from app.main import app
-from app.services.resume_pdf import MAX_RESUME_PDF_BYTES, tidy_resume_text
+from app.services.resume_pdf import MAX_RESUME_PDF_BYTES, MAX_RESUME_PDF_PAGES, ResumePdfError, tidy_resume_text
+from app.services.resume_pdf_process import read_resume_pdf
 
 client = TestClient(app)
 
 
-def build_pdf(content: bytes) -> bytes:
-    """Wrap a page content stream in a minimal one-page PDF, without needing a PDF-writing library."""
+def build_pdf(content: bytes, page_count: int = 1) -> bytes:
+    """Wrap a page content stream in a minimal PDF, without needing a PDF-writing library. All pages are the same."""
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Pages /Kids [%s] /Count %d >>" % (b"3 0 R " * page_count, page_count),
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R"
         b" /Resources << /Font << /F1 5 0 R >> >> >>",
         b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
@@ -114,3 +118,36 @@ def test_extract_explains_when_a_pdf_is_damaged():
 
     assert response.status_code == 422
     assert "could not be read" in response.json()["detail"]
+
+
+def test_extract_rejects_a_pdf_with_too_many_pages():
+    response = upload(build_pdf(b"BT /F1 12 Tf (Jane) Tj ET", page_count=MAX_RESUME_PDF_PAGES + 1))
+
+    assert response.status_code == 422
+    assert "more than 30 pages" in response.json()["detail"]
+
+
+def test_extract_rejects_a_pdf_with_too_much_text():
+    line = "word " * 200
+    response = upload(make_pdf([line] * (MAX_RESUME_CHARS // len(line) + 2)))
+
+    assert response.status_code == 422
+    assert "more than 50,000 characters" in response.json()["detail"]
+
+
+def test_reading_a_pdf_that_takes_too_long_is_stopped():
+    # Hundreds of thousands of drawing steps: far more than half a second of work.
+    slow = build_pdf(b"BT /F1 12 Tf " + b"1 0 0 1 0 0 Tm (x) Tj " * 200_000 + b"ET")
+    started = time.monotonic()
+
+    with pytest.raises(ResumePdfError, match="took too long"):
+        read_resume_pdf(slow, timeout=0.5)
+
+    assert time.monotonic() - started < 5
+
+
+def test_a_crash_while_reading_a_pdf_is_explained(monkeypatch):
+    monkeypatch.setattr("app.services.resume_pdf_process.__name__", "app.no_such_module")
+
+    with pytest.raises(ResumePdfError, match="could not be read"):
+        read_resume_pdf(make_pdf(["Jane Doe"]))

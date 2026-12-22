@@ -1,7 +1,9 @@
 import CitedAnswer from "@/components/CitedAnswer";
 import GuardrailBadge from "@/components/GuardrailBadge";
 import InterviewQuestionCard from "@/components/InterviewQuestionCard";
+import TextLimitNote from "@/components/TextLimitNote";
 import { answerText, guardrailNotes, statusLabel, statusTone, type NumberedEvidence } from "@/lib/answers";
+import { isTooLong, MAX_REVIEWER_NOTES_CHARS } from "@/lib/limits";
 import type { InterviewAnswer } from "@/lib/types";
 
 type AnswerReviewCardProps = {
@@ -93,11 +95,12 @@ export default function AnswerReviewCard({
             value={revisionNotes}
             onChange={(e) => onRevisionNotesChange(e.target.value)}
           />
+          <TextLimitNote text={revisionNotes} limit={MAX_REVIEWER_NOTES_CHARS} />
           {reviewError && <p className="mt-1 text-sm text-red-700">{reviewError}</p>}
           <div className="mt-2 flex justify-end">
             <button
               type="button"
-              disabled={revisionLoading}
+              disabled={revisionLoading || isTooLong(revisionNotes, MAX_REVIEWER_NOTES_CHARS)}
               onClick={onSubmitRevision}
               className="whitespace-nowrap rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60"
             >
