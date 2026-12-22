@@ -39,11 +39,9 @@ def scraper_with_page(html: str = JOB_HTML) -> JobScraper:
     return scraper
 
 
-def respond_with(monkeypatch, status: int) -> None:
-    """Make every HTTP request the scraper sends come back with the given status."""
-    real_client = httpx.AsyncClient
-    transport = httpx.MockTransport(lambda request: httpx.Response(status))
-    monkeypatch.setattr(job_scraper.httpx, "AsyncClient", lambda **kwargs: real_client(transport=transport, **kwargs))
+def scraper_with_response(response: httpx.Response) -> JobScraper:
+    """A scraper whose every HTTP request gets this response."""
+    return JobScraper(llm_client=FakeLLM(), transport=httpx.MockTransport(lambda request: response))
 
 
 def test_extract_readable_text_filters_markup():
@@ -66,22 +64,57 @@ def test_fetch_text_returns_the_readable_text_of_the_page():
     assert "<p>" not in text
 
 
-def test_fetch_text_stops_when_the_site_refuses_automated_access(monkeypatch):
-    respond_with(monkeypatch, 406)
+def test_fetch_text_stops_when_the_site_refuses_automated_access():
+    scraper = scraper_with_response(httpx.Response(406))
 
     with pytest.raises(JobFetchError) as error:
-        asyncio.run(JobScraper(llm_client=FakeLLM()).fetch_text("https://jobs.example.com/1"))
+        asyncio.run(scraper.fetch_text("https://jobs.example.com/1"))
 
     assert str(error.value) == f"The job site refused automated access (HTTP 406). {PASTE_HINT}"
 
 
-def test_fetch_text_stops_when_the_page_is_missing(monkeypatch):
-    respond_with(monkeypatch, 404)
+def test_fetch_text_stops_when_the_page_is_missing():
+    scraper = scraper_with_response(httpx.Response(404))
 
     with pytest.raises(JobFetchError) as error:
-        asyncio.run(JobScraper(llm_client=FakeLLM()).fetch_text("https://jobs.example.com/missing"))
+        asyncio.run(scraper.fetch_text("https://jobs.example.com/missing"))
 
     assert str(error.value) == f"Failed to fetch job posting: HTTP 404. {PASTE_HINT}"
+
+
+def test_fetch_text_decodes_the_page_with_its_declared_charset():
+    response = httpx.Response(
+        200, headers={"Content-Type": "text/html; charset=latin-1"}, content=f"<p>Café {JOB_TEXT}</p>".encode("latin-1")
+    )
+
+    assert asyncio.run(scraper_with_response(response).fetch_text("https://jobs.example.com/1")).startswith("Café")
+
+
+def test_fetch_text_stops_when_the_page_is_too_large(monkeypatch):
+    monkeypatch.setattr(job_scraper, "MAX_PAGE_BYTES", 100)
+
+    with pytest.raises(JobFetchError, match="too large to read"):
+        asyncio.run(scraper_with_response(httpx.Response(200, text=JOB_HTML)).fetch_text("https://jobs.example.com/1"))
+
+
+def test_fetch_text_stops_when_the_page_takes_too_long(monkeypatch):
+    async def never_answer(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(60)
+        raise AssertionError("the fetch should have been cancelled")
+
+    monkeypatch.setattr(job_scraper, "MAX_FETCH_SECONDS", 0.01)
+    scraper = JobScraper(llm_client=FakeLLM(), transport=httpx.MockTransport(never_answer))
+
+    with pytest.raises(JobFetchError, match="took too long to load"):
+        asyncio.run(scraper.fetch_text("https://jobs.example.com/1"))
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:8000/api/health", "http://localhost:8000/", "http://[::1]/"])
+def test_fetch_text_refuses_internal_addresses(url):
+    with pytest.raises(JobFetchError) as error:
+        asyncio.run(JobScraper(llm_client=FakeLLM()).fetch_text(url))
+
+    assert str(error.value) == f"The job URL does not lead to a public website. {PASTE_HINT}"
 
 
 def test_fetch_text_stops_when_the_page_has_too_little_text():

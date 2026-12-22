@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from typing import Any
@@ -8,11 +9,16 @@ from bs4 import BeautifulSoup, Comment
 from app.core.llm import EXTRACTION_EFFORT, LLMClient, LLMGenerationError
 from app.core.llm_json import coerce_str_list, coerce_text, parse_json_response
 from app.core.prompts import truncate_for_prompt
+from app.core.public_http import NonPublicAddressError, PublicOnlyTransport
 
 logger = logging.getLogger(__name__)
 
 # Pages shorter than this are almost certainly not a job posting (login wall, error page).
 MIN_JOB_TEXT_WORDS = 20
+# Limits on what one user-supplied URL can cost the server: page size after decompression, and the
+# time for the whole fetch, since the HTTP timeout alone restarts with every chunk received.
+MAX_PAGE_BYTES = 5 * 1024 * 1024
+MAX_FETCH_SECONDS = 45.0
 
 _NOISE_TAGS = ["script", "style", "noscript", "header", "footer", "nav", "form", "iframe", "svg"]
 _NOISE_ATTRIBUTES = ["class", "id", "role", "aria-label"]
@@ -45,9 +51,15 @@ class JobScraper:
     ``warning`` explaining why.
     """
 
-    def __init__(self, llm_client: LLMClient | None = None, timeout: float = 20.0) -> None:
+    def __init__(
+        self,
+        llm_client: LLMClient | None = None,
+        timeout: float = 20.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self.llm = llm_client or LLMClient()
         self.timeout = timeout
+        self._transport = transport  # lets tests substitute a fake HTTP layer
 
     async def fetch_text(self, job_url: str) -> str:
         """Return the readable text of the job page, or raise JobFetchError saying what to do instead."""
@@ -93,9 +105,12 @@ class JobScraper:
 
     async def _fetch_html(self, url: str) -> str:
         try:
-            async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=True) as client:
-                response = await client.get(url, headers={"User-Agent": _USER_AGENT})
-                response.raise_for_status()
+            async with asyncio.timeout(MAX_FETCH_SECONDS):
+                return await self._download(url)
+        except TimeoutError as exc:
+            raise JobFetchError("The job page took too long to load.") from exc
+        except NonPublicAddressError as exc:
+            raise JobFetchError("The job URL does not lead to a public website.") from exc
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             if status in _REFUSED_STATUS_CODES:
@@ -104,7 +119,20 @@ class JobScraper:
         except httpx.RequestError as exc:
             raise JobFetchError(f"Failed to fetch job posting: {exc}.") from exc
 
-        return response.text
+    async def _download(self, url: str) -> str:
+        # The URL comes from the user, so only public addresses may be reached, also after redirects.
+        transport = self._transport or PublicOnlyTransport()
+        async with (
+            httpx.AsyncClient(timeout=self.timeout, follow_redirects=True, transport=transport) as client,
+            client.stream("GET", url, headers={"User-Agent": _USER_AGENT}) as response,
+        ):
+            response.raise_for_status()
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                body += chunk
+                if len(body) > MAX_PAGE_BYTES:
+                    raise JobFetchError("The job page is too large to read.")
+            return body.decode(response.encoding or "utf-8", errors="replace")
 
     def _extract_readable_text(self, html: str) -> str:
         soup = BeautifulSoup(html, "html.parser")
